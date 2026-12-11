@@ -776,3 +776,83 @@ input, select, textarea { border-radius:8px; }
   .pwa-install { right:10px; bottom:10px; }
 }
 @media(prefers-reduced-motion:reduce) { .hero *, .signin * { scroll-behavior:auto!important; transition:none!important; } }
+
+
+/* Login page follows the selected Light, Dark, Glass or Device theme. */
+.split {
+  background:linear-gradient(135deg,
+    color-mix(in srgb,var(--brand) 12%,var(--ground)),
+    var(--ground) 72%);
+  color:var(--ink);
+}
+.hero {
+  background:linear-gradient(145deg,
+    color-mix(in srgb,var(--brand) 15%,var(--ground)),
+    color-mix(in srgb,var(--brand) 5%,var(--ground)) 65%,
+    var(--ground));
+  color:var(--ink);
+}
+.hero .eyebrow,.hero-points i { color:var(--link); }
+.hero h1,.hero-points b { color:var(--ink); }
+.hero p,.hero-points small,.hero-foot { color:var(--muted); }
+.hero-points i { border-color:var(--line); }
+.signin { color:var(--ink); }
+.signin-in {
+  color:var(--ink);
+  background:var(--panel);
+  border-color:var(--line);
+  box-shadow:0 20px 55px color-mix(in srgb,var(--ink) 10%,transparent);
+}
+.school,.login-kicker { color:var(--brand); }
+.tagline,.login-intro p { color:var(--muted); }
+.login-intro h2 { color:var(--ink); }
+.signin .ifield {
+  color:var(--ink);
+  background:var(--field);
+  border-color:var(--field-line);
+}
+.signin .ifield:focus-within {
+  border-color:var(--brand);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 16%,transparent);
+}
+.signin .ifield > .ic,.signin .ifield input,.signin .ifield .eye { color:var(--ink); }
+.signin .ifield input::placeholder { color:var(--muted); opacity:1; }
+.signin .check { color:var(--muted); }
+.signin .btn.wide {
+  color:var(--on-action);
+  background:var(--action);
+  box-shadow:0 9px 22px color-mix(in srgb,var(--action) 22%,transparent);
+}
+.signin .btn.wide:hover { background:var(--action-hover); filter:none; }
+.login-links { border-color:var(--line); }
+.login-links-primary a { color:var(--link); }
+.login-links-legal { border-color:var(--line); }
+.login-links-legal a,.install-note { color:var(--muted); }
+.modes { position:absolute; z-index:5; top:clamp(14px,2vw,24px); right:clamp(14px,2vw,24px); display:flex; gap:8px; }
+.modebtn {
+  display:grid; place-items:center; width:42px; height:42px;
+  color:var(--ink); background:var(--panel); border:1px solid var(--line);
+  box-shadow:0 3px 12px color-mix(in srgb,var(--ink) 8%,transparent);
+  cursor:pointer; transition:background .15s ease,border-color .15s ease,transform .15s ease;
+}
+.modebtn:hover { border-color:var(--brand); transform:translateY(-1px); }
+.modebtn[aria-pressed="true"] {
+  color:var(--on-action); background:var(--action); border-color:var(--action);
+}
+:root[data-mode="dark"] .hero { background:linear-gradient(145deg,color-mix(in srgb,var(--brand) 22%,var(--ground)),var(--ground) 78%); }
+:root[data-mode="dark"] .hero .eyebrow,
+:root[data-mode="dark"] .hero-points i { color:var(--accent); }
+:root[data-mode="dark"] .hero-foot { color:var(--muted); }
+:root[data-surface="glass"] .signin-in {
+  background:color-mix(in srgb,var(--panel) 72%,transparent);
+  border-color:color-mix(in srgb,var(--line) 75%,transparent);
+  -webkit-backdrop-filter:blur(18px);
+  backdrop-filter:blur(18px);
+}
+:root[data-surface="glass"] .signin .ifield {
+  background:color-mix(in srgb,var(--field) 78%,transparent);
+}
+@media(max-width:560px) {
+  .modes { top:12px; right:12px; }
+  .modebtn { width:38px; height:38px; }
+}
