@@ -692,7 +692,6 @@ async function dashboard() {
         '<article class="graph-card"><h3>Fee collection trend</h3><p class="muted">Allocated payments received, by month.</p>'+(months.some(x=>x.amountMinor)?'<div class="chartbars graph-chart" role="img" aria-label="Fee collection by month">'+bars(months,maxCollection,'amountMinor',x=>money(x.amountMinor))+'</div>':empty('No fee collections in this period','Posted receipt allocations will appear here.'))+'</article>'+
         '<article class="graph-card"><h3>Outstanding balances by class</h3><p class="muted">Active learners’ balances, grouped by class.</p>'+(d.balances.some(x=>x.amountMinor>0)?'<div class="dash-ranks">'+balanceBars+'</div>':empty('No outstanding balances','Class balances will appear here when fees are charged.'))+'</article>'+
         '<article class="graph-card"><h3>Student enrolment trend</h3><p class="muted">New admissions, by month.</p>'+(d.enrolments.some(x=>x.count)?'<div class="chartbars graph-chart" role="img" aria-label="Student enrolments by month">'+bars(d.enrolments,maxEnrol,'count',x=>x.count+' admissions')+'</div>':empty('No admissions in this period','New student admissions will appear here.'))+'</article></div></section>';
-      $('#unused-graph-hook');
     } catch (e) { analytics = '<section class="panel"><h2>School performance insights</h2><p class="err">'+esc(e.message)+'</p></section>'; }
     try { chart = monthlyPanel((await api('GET', '/finance/reports/monthly?months=6')).months); } catch (e) { chart = ''; }
     recent = '<section class="panel dashboard-recent"><div class="section-head"><h2>Latest receipts</h2><a href="#/receipts">View all</a></div>' + (s.recent.length ? table([{ h: 'Receipt' }, { h: 'Received from' }, { h: 'Date' }, { h: 'Amount', r: 1 }, { h: 'Status' }],
@@ -708,9 +707,8 @@ async function dashboard() {
     $('#graph-term').value = q.get('termId') || '';
     $('#graph-class').value = q.get('classId') || '';
     $('#graph-year').addEventListener('change', () => { const y=$('#graph-year').value; $('#graph-term').value=''; Array.from($('#graph-term').options).forEach(o=>{ if(!o.value){o.hidden=false;return;} const t=dummyTerms.get(o.value); o.hidden=!!(y&&t&&String(t.academic_year_id)!==String(y)); }); });
-    const dummyTerms = new Map();
-    // The server has already validated and scoped these term options; retain their year relationship for filtering.
-    // Re-fetching is avoided: option labels include the year, while the API enforces the final relationship.
+    const dummyTerms = new Map(d.filters.terms.map(t=>[String(t.id),t]));
+    // Hide terms that do not belong to the selected academic year.
     filter.addEventListener('submit', e => { e.preventDefault(); const p=new URLSearchParams(new FormData(filter)); const clean=new URLSearchParams(); for(const k of ['yearId','termId','classId']) if(p.get(k)) clean.set(k,p.get(k)); location.hash='#/'+(clean.toString()?'?'+clean.toString():''); });
   }
 }
