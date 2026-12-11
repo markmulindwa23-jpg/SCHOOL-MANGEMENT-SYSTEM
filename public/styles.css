@@ -1483,3 +1483,82 @@ tbody tr:hover { background: color-mix(in srgb, var(--hover) 68%, transparent); 
 .fz-layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(220px,.7fr);gap:16px;align-items:start}.fz-panel{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:22px;box-shadow:0 8px 24px color-mix(in srgb,var(--ink) 5%,transparent)}.fz-game-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.fz-game-head h2,.fz-card-panel h2{margin:5px 0 8px}.fz-game-head p,.fz-card-panel>p{color:var(--muted);margin:0 0 16px}.fz-turn{padding:7px 11px;border-radius:999px;background:var(--soft);font-size:.8rem;font-weight:700}.fz-board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));width:min(100%,520px);aspect-ratio:1;margin:18px auto 12px;border:7px solid #263d36;border-radius:8px;overflow:hidden;box-shadow:0 12px 28px rgba(0,0,0,.15)}.fz-square{display:grid;place-items:center;min-width:0;aspect-ratio:1;border:0;padding:0;font-family:"Segoe UI Symbol",serif;font-size:clamp(1.25rem,4vw,2.6rem);line-height:1;cursor:pointer}.fz-square.light{background:#f0e6d2;color:#25342f}.fz-square.dark{background:#6e947d;color:#fff}.fz-square.selected{box-shadow:inset 0 0 0 4px #f4c75e;background:#e3bd5f;color:#24342d}.fz-square:focus-visible{outline:3px solid #f4c75e;outline-offset:-4px;z-index:1}.fz-note,.fz-result{font-weight:700;text-align:center;margin:12px 0;color:var(--text)}.fz-actions{display:flex;justify-content:center;gap:9px;flex-wrap:wrap}.fz-small{font-size:.76rem;color:var(--muted);text-align:center;margin:14px 0 0}.fz-side-panel h3{margin:2px 0 10px}.fz-side-panel p{color:var(--muted);line-height:1.65}.fz-tip{display:grid;gap:5px;margin-top:18px;padding:13px;border-radius:12px;background:var(--soft);font-size:.88rem}.fz-tip span{color:var(--muted)}
 .fz-duel{display:flex;align-items:center;justify-content:center;gap:clamp(14px,5vw,50px);padding:25px 5px}.fz-player{display:grid;justify-items:center;gap:10px;font-weight:700}.fz-playing-card{display:grid;place-items:center;width:clamp(85px,13vw,130px);aspect-ratio:2/2.8;border:1px solid #d8dce0;border-radius:13px;background:linear-gradient(145deg,#fff,#f4f6f8);color:#1d342d;font-family:Georgia,serif;font-size:clamp(1.7rem,4vw,2.8rem);font-weight:700;box-shadow:0 12px 22px rgba(0,0,0,.1)}.fz-vs{font-size:.8rem;font-weight:900;color:var(--muted)}.fz-card-panel{text-align:center}.fz-card-panel .fz-kicker{display:block}.fz-card-panel .fz-result{min-height:26px}.fz-memory-panel{max-width:760px;margin:auto}.fz-memory-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;max-width:500px;margin:20px auto}.fz-memory-card{aspect-ratio:1;border:1px solid var(--line);border-radius:13px;background:linear-gradient(145deg,#174b3e,#23765d);color:#fff;font-size:clamp(1.3rem,4vw,2rem);font-weight:800;cursor:pointer;box-shadow:0 5px 12px rgba(0,0,0,.08);transition:transform .18s,background .18s}.fz-memory-card:hover{transform:translateY(-2px)}.fz-memory-card.revealed{background:var(--soft);color:var(--brand);border-color:var(--brand)}
 @media(max-width:760px){.fz-hero{align-items:flex-start;flex-direction:column;padding:22px}.fz-stat{width:100%;max-width:260px}.fz-layout{grid-template-columns:1fr}.fz-panel{padding:16px}.fz-game-head{align-items:flex-start;flex-direction:column}.fz-turn{align-self:flex-start}.fz-board{border-width:4px}.fz-memory-grid{gap:7px}}
+
+
+/* Translucent glass navigation with a discreet edge-reveal auto-hide mode. */
+.shell > .side {
+  background:
+    radial-gradient(ellipse at 12% 0%, color-mix(in srgb, var(--brand) 24%, transparent), transparent 52%),
+    linear-gradient(155deg, color-mix(in srgb, var(--side) 82%, #ffffff 18%), color-mix(in srgb, var(--side) 94%, transparent));
+  -webkit-backdrop-filter: blur(22px) saturate(155%);
+  backdrop-filter: blur(22px) saturate(155%);
+  border: 1px solid color-mix(in srgb, var(--on-side) 24%, transparent);
+  box-shadow: 0 18px 48px rgba(12, 24, 38, .20), inset 0 1px 0 color-mix(in srgb, var(--on-side) 18%, transparent);
+  transition: transform .32s cubic-bezier(.22,1,.36,1), opacity .24s ease, width .28s ease, padding .28s ease;
+}
+.shell.side-auto-hidden { grid-template-columns: 0 minmax(0,1fr); }
+.shell.side-auto-hidden > .side {
+  position: fixed;
+  z-index: 100;
+  left: 12px;
+  top: 14px;
+  width: 258px;
+  height: calc(100vh - 28px);
+  transform: translateX(calc(-100% - 22px));
+  opacity: .18;
+  pointer-events: none;
+}
+.shell.side-auto-hidden::before {
+  content: "";
+  position: fixed;
+  z-index: 101;
+  left: 0;
+  top: 0;
+  width: 12px;
+  height: 100vh;
+}
+.shell.side-auto-hidden > main { grid-column: 2; }
+@media (max-width: 900px) {
+  .shell.side-auto-hidden { grid-template-columns: 1fr; }
+  .shell.side-auto-hidden > .side { position: sticky; transform: none; opacity: 1; pointer-events: auto; }
+  .shell.side-auto-hidden::before { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell > .side { transition: none; }
+}
+
+/* Richer tabletop treatment for the card games. */
+.fz-duel { perspective: 900px; }
+.fz-playing-card {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(104px, 14vw, 148px);
+  aspect-ratio: 5 / 7;
+  border: 1px solid #d8dee7;
+  border-radius: 14px;
+  background:
+    linear-gradient(145deg, rgba(255,255,255,.99), rgba(239,243,249,.98));
+  color: #17243a;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(2rem, 4vw, 3.4rem);
+  font-weight: 700;
+  box-shadow: 0 16px 28px rgba(10, 24, 42, .20), inset 0 1px 0 #fff;
+  transform: rotateY(-3deg);
+  transition: transform .28s ease, box-shadow .28s ease;
+}
+.fz-playing-card::before {
+  content: "SCHOLARLINK • PLAY";
+  position: absolute;
+  top: 9px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  color: #8290a2;
+  font: 700 7px/1 var(--font);
+  letter-spacing: .13em;
+}
+.fz-playing-card:hover { transform: translateY(-5px) rotateY(0); box-shadow: 0 22px 34px rgba(10,24,42,.24); }
+.fz-player:first-child .fz-playing-card { color: #b52f43; }
+.fz-player:last-child .fz-playing-card { color: #17243a; }
+.fz-card-panel { background: radial-gradient(ellipse at 50% 0%, rgba(29,113,83,.10), transparent 60%), var(--panel); }
