@@ -109,8 +109,9 @@ function cleanTheme(t) {
   };
 }
 function applyTheme(raw, updateSplash = true) {
-  const t = cleanTheme(raw), root = document.documentElement, set = (k, v) => root.style.setProperty(k, v);
-  const mode = getPrefs().mode || t.mode, dark = mode === 'dark' || (mode === 'auto' && prefersDark()), glass = mode === 'glass';
+  const base = cleanTheme(raw), prefs = getPrefs(), selectedPreset = PRESETS.find((x) => x.id === prefs.preset);
+  const t = cleanTheme(selectedPreset ? { ...base, ...selectedPreset.t } : base), root = document.documentElement, set = (k, v) => root.style.setProperty(k, v);
+  const mode = prefs.mode || t.mode, dark = mode === 'dark' || (mode === 'auto' && prefersDark()), glass = mode === 'glass';
   const official = t.primary === '#2457a7', navy = t.sidebar === '#142d4e';
   root.dataset.mode = dark ? 'dark' : 'light';
   root.dataset.surface = glass ? 'glass' : 'solid';
@@ -211,13 +212,14 @@ function getPrefs() {
     }
   } catch (e) { /* storage unavailable */ }
   let p = {}; try { p = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {}; } catch (e) { p = {}; }
-  return { pos: pick(p.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(p.align, ['start', 'middle', 'end'], 'middle'), pinned: p.pinned !== false, labels: p.labels !== false, mode: pick(p.mode, ['light', 'dark', 'glass', 'auto'], null) };
+  return { pos: pick(p.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(p.align, ['start', 'middle', 'end'], 'middle'), pinned: p.pinned !== false, labels: p.labels !== false, mode: pick(p.mode, ['light', 'dark', 'glass', 'auto'], null), preset: PRESETS.some((x) => x.id === p.preset) ? p.preset : '' };
 }
 function setPref(k, v) {
   const p = { ...getPrefs(), [k]: v };
+  if (k === 'preset') p.mode = null;
   try { localStorage.setItem('sms.prefs', JSON.stringify(p)); } catch (e) { /* storage unavailable */ }
   applyPrefs();
-  if (k === 'mode' && state.shown) applyTheme(state.shown);
+  if ((k === 'mode' || k === 'preset') && (state.theme || state.shown)) applyTheme(state.theme || state.shown);
 }
 function applyPrefs() {
   const sh = document.querySelector('.shell'); if (!sh) return;
@@ -241,8 +243,9 @@ function menuPanelHtml() {
     <h4>Behaviour</h4>
     <label class="sw"><span><b>Keep the menu pinned open</b><small>Off: the menu slims down and opens when you point at it</small></span><input type="checkbox" role="switch" data-pref="pinned" ${p.pinned ? 'checked' : ''}></label>
     <label class="sw"><span><b>Show names beside icons</b><small>Off gives a slimmer menu</small></span><input type="checkbox" role="switch" data-pref="labels" ${p.labels ? 'checked' : ''}></label>
-    <h4>Theme</h4><div class="opts three">${[['light', 'Light', 'sun'], ['dark', 'Dark', 'moon'], ['glass', 'Glass', 'droplet'], ['auto', 'Device', 'auto']].map(([v, l, i]) => opt('mode', v, l, i, cur === v)).join('')}</div>
-    <p class="muted mp-note">These choices are saved on this device only.</p>
+    <h4>Theme mode</h4><div class="opts three">${[['light', 'Light', 'sun'], ['dark', 'Dark', 'moon'], ['glass', 'Glass', 'droplet'], ['auto', 'Device', 'auto']].map(([v, l, i]) => opt('mode', v, l, i, cur === v)).join('')}</div>
+    <h4>Classic themes</h4><div class="menu-presets">${PRESETS.map((x) => `<button type="button" class="menu-preset" data-pref="preset" data-val="${x.id}" aria-pressed="${p.preset === x.id}"><span class="menu-preset-swatches"><i style="background:${x.t.sidebar}"></i><i style="background:${x.t.primary}"></i><i style="background:${x.t.accent}"></i></span><span>${esc(x.label)}</span></button>`).join('')}</div>
+     <p class="muted mp-note">Theme choices are saved on this device only. School branding and sign-in settings are not changed.</p>
     <button class="btn alt" id="logout" type="button">Sign out</button>`;
 }
 function fillMenuPanel() { const el = document.querySelector('#menu-panel'); if (el) el.innerHTML = menuPanelHtml(); }
