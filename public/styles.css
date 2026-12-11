@@ -527,3 +527,5 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); outline:
 @media (prefers-reduced-motion: reduce) {
   .btn { transition: none; }
 }
+
+.dashboard-grid:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
