@@ -69,13 +69,23 @@ const FONT_STACKS = {
 };
 const RADII = { sharp: ['0px', '0px'], soft: ['6px', '10px'], round: ['12px', '18px'] };
 const PRESETS = [
-  { id: 'official', label: 'Official', t: { mode: 'light', primary: '#14795a', accent: '#d4782c', sidebar: '#ffffff', splashBg: '#101713' } },
+  { id: 'official', label: 'Light', t: { mode: 'light', primary: '#14795a', accent: '#d4782c', sidebar: '#ffffff', splashBg: '#101713' } },
   { id: 'official-dark', label: 'Official dark', t: { mode: 'dark', primary: '#4cc59a', accent: '#f0a35e', sidebar: '#101713', splashBg: '#101713' } },
   { id: 'bursar-light', label: 'Bursar light', t: { mode: 'light', primary: '#14795a', accent: '#d4782c', sidebar: '#ffffff', splashBg: '#101713', radius: 'soft' } },
   { id: 'bursar', label: 'Bursar dark', t: { mode: 'dark', primary: '#4cc59a', accent: '#f0a35e', sidebar: '#101713', splashBg: '#101713', radius: 'soft' } },
   { id: 'forest', label: 'Forest', t: { mode: 'light', primary: '#1e5b45', accent: '#d6a436', sidebar: '#163f31', splashBg: '#163f31' } },
   { id: 'plum', label: 'Plum', t: { mode: 'light', primary: '#5b2a6e', accent: '#e0a43a', sidebar: '#3f1c4d', splashBg: '#3f1c4d' } },
   { id: 'ocean', label: 'Ocean', t: { mode: 'light', primary: '#0b5d7a', accent: '#f08c3b', sidebar: '#0b3f54', splashBg: '#0b3f54' } },
+  { id: 'sky', label: 'Sky blue', t: { mode: 'light', primary: '#1769aa', accent: '#f0a13a', sidebar: '#eaf4ff', splashBg: '#102d4d' } },
+  { id: 'royal', label: 'Royal navy', t: { mode: 'light', primary: '#3156a3', accent: '#e6b84a', sidebar: '#172b52', splashBg: '#101d3b' } },
+  { id: 'rose', label: 'Rose', t: { mode: 'light', primary: '#a43e65', accent: '#e69a70', sidebar: '#fff0f4', splashBg: '#512238' } },
+  { id: 'sunset', label: 'Sunset', t: { mode: 'light', primary: '#b94b2c', accent: '#e5a33c', sidebar: '#fff1e8', splashBg: '#512719' } },
+  { id: 'slate', label: 'Slate', t: { mode: 'light', primary: '#475569', accent: '#0d9488', sidebar: '#e9eef4', splashBg: '#202b3a' } },
+  { id: 'teal', label: 'Teal', t: { mode: 'light', primary: '#087f8c', accent: '#e5a23b', sidebar: '#e6f5f4', splashBg: '#103b43' } },
+  { id: 'lavender', label: 'Lavender', t: { mode: 'light', primary: '#6551a5', accent: '#d78ca8', sidebar: '#f0edff', splashBg: '#30264f' } },
+  { id: 'sand', label: 'Warm sand', t: { mode: 'light', primary: '#8a5a2b', accent: '#b78b42', sidebar: '#f5eee2', splashBg: '#3f3021' } },
+  { id: 'midnight', label: 'Midnight', t: { mode: 'dark', primary: '#7aa7f7', accent: '#e6b65c', sidebar: '#111b31', splashBg: '#0b1220' } },
+  { id: 'emerald', label: 'Emerald', t: { mode: 'light', primary: '#08765b', accent: '#c49a35', sidebar: '#e8f5ef', splashBg: '#123b30' } },
 ];
 const HEXRE = /^#[0-9a-f]{6}$/i;
 const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
