@@ -354,6 +354,7 @@ function onUiClick(e) {
       side.classList.toggle('side-collapsed');
       sideToggle.setAttribute('aria-expanded', String(!side.classList.contains('side-collapsed')));
       sideToggle.setAttribute('aria-label', side.classList.contains('side-collapsed') ? 'Expand navigation' : 'Collapse navigation');
+      sideToggle.textContent = side.classList.contains('side-collapsed') ? '›' : '‹';
       try { localStorage.setItem('sms.sidecollapsed', side.classList.contains('side-collapsed') ? '1' : '0'); } catch (err) { /* storage unavailable */ }
       requestAnimationFrame(() => placeNavIndicator(false));
     }
@@ -416,7 +417,7 @@ function shell(inner) {
   if (shellRoot && sideWasCollapsed) {
     shellRoot.classList.add('side-collapsed');
     const toggle = $('#side-toggle');
-    if (toggle) { toggle.setAttribute('aria-expanded', 'false'); toggle.setAttribute('aria-label', 'Expand navigation'); }
+    if (toggle) { toggle.setAttribute('aria-expanded', 'false'); toggle.setAttribute('aria-label', 'Expand navigation'); toggle.textContent = '›'; }
   }
   placeNavIndicator(true);
   const nav = $('.side nav'), side = $('.side');
