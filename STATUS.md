@@ -51,7 +51,12 @@ Last updated: 2026-12-11 (all 32 tests run and passing; privacy and terms pages 
 - Inventory, transport, library, messaging, calendar, data export, backup scripts
 - Subscription renewal reminders, upgrade/downgrade workflow, mobile money integration
 
-## Deployment: NOT deployed
+## Deployment: database ready, Worker NOT yet deployed
+Done from Claude on 2026-12-11: D1 database school-platform created (id in wrangler.jsonc) and migrations 0001 to 0005 applied and recorded. The R2 binding was removed because nothing uses R2 yet (R2 is not enabled on the account); add it back when file uploads are built.
+Owner login created (markmulindwa23@gmail.com, platform owner; sign in at #/platform-login and change the temporary password). LEGAL details set to Marcvex.
+Remaining: push to GitHub, connect the repo in Cloudflare (Workers & Pages > Create > Import a repository) so each push deploys, then attach the custom domain. Steps 1 to 4 below are already done.
+
+Original manual steps for reference:
 Manual steps (run on your own machine, never paste tokens into chat):
 1. npm install && npx wrangler login
 2. npx wrangler d1 create school-platform  -> put the database_id into wrangler.jsonc

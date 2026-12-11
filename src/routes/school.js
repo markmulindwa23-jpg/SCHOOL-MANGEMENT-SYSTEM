@@ -1,0 +1,335 @@
+import { Hono } from 'hono';
+import { authenticate, requireSchool, need, ip, effectivePermissions } from '../middleware.js';
+import { audit } from '../lib/db.js';
+import { hashPassword, passwordIsStrong } from '../lib/crypto.js';
+import { schoolTheme, saveTheme, deleteTheme, validateTheme } from '../lib/theme.js';
+
+export const school = new Hono();
+school.use('*', authenticate, requireSchool);
+
+// Every query below is scoped with the school id taken from the verified session,
+// never from the request body, query string or URL.
+const sid = (c) => c.get('auth').schoolId;
+const str = (v, max = 200) => (typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : null);
+
+school.get('/profile', async (c) => {
+  const s = await c.env.DB.prepare('SELECT school_code,name,status,email,phone,address,district,currency,primary_color,secondary_color FROM schools WHERE id=?').bind(sid(c)).first();
+  return c.json({ school: s });
+});
+school.patch('/profile', need('school.manage'), async (c) => {
+  const b = await c.req.json().catch(() => ({}));
+  const map = { name: 'name', email: 'email', phone: 'phone', address: 'address', district: 'district', currency: 'currency', primaryColor: 'primary_color', secondaryColor: 'secondary_color' };
+  const sets = [], args = [];
+  for (const [k, col] of Object.entries(map)) if (k in b) {
+    if (col.endsWith('_color') && !/^#[0-9a-fA-F]{6}$/.test(b[k])) return c.json({ error: 'Colours must look like #1f4e79' }, 400);
+    sets.push(`${col}=?`); args.push(b[k]);
+  }
+  if (!sets.length) return c.json({ error: 'Nothing to update' }, 400);
+  await c.env.DB.prepare(`UPDATE schools SET ${sets.join(',')} WHERE id=?`).bind(...args, sid(c)).run();
+  await audit(c.env.DB, { schoolId: sid(c), actorType: 'user', actorId: c.get('auth').id, action: 'school.profile.update', ip: ip(c) });
+  return c.json({ ok: true });
+});
+
+// ---- Appearance: every signed-in user reads it, only school.manage (the Director) changes it ----
+school.get('/theme', async (c) => c.json(await schoolTheme(c.env.DB, sid(c))));
+school.put('/theme', need('school.manage'), async (c) => {
+  const b = await c.req.json().catch(() => null);
+  const cur = await schoolTheme(c.env.DB, sid(c));
+  const v = validateTheme(b, cur.theme);
+  if (v.error) return c.json({ error: v.error }, 400);
+  await saveTheme(c.env.DB, sid(c), v.theme);
+  await audit(c.env.DB, { schoolId: sid(c), actorType: 'user', actorId: c.get('auth').id, action: 'school.theme.update', entity: 'theme', detail: { changed: Object.keys(b).filter((k) => k !== 'logo') , logo: 'logo' in b }, ip: ip(c) });
+  return c.json(await schoolTheme(c.env.DB, sid(c)));
+});
+school.delete('/theme', need('school.manage'), async (c) => {
+  await deleteTheme(c.env.DB, sid(c));
+  await audit(c.env.DB, { schoolId: sid(c), actorType: 'user', actorId: c.get('auth').id, action: 'school.theme.reset', entity: 'theme', ip: ip(c) });
+  return c.json(await schoolTheme(c.env.DB, sid(c)));
+});
+
+// ---- Users and permissions ----
+const ROLE_RANK = { director: 100, headteacher: 80, deputy: 70, bursar: 50, secretary: 50, teacher: 40, parent: 10, student: 10 };
+
+school.get('/users', need('users.manage'), async (c) => {
+  const { results } = await c.env.DB.prepare(
+    'SELECT u.id,u.username,u.full_name,u.email,u.phone,u.status,u.must_change_password,u.created_at,r.code AS role FROM users u JOIN roles r ON r.id=u.role_id WHERE u.school_id=? ORDER BY u.id').bind(sid(c)).all();
+  return c.json({ users: results });
+});
+// Parent records the Director can attach a new parent login to.
+school.get('/parents', need('users.manage'), async (c) => {
+  const q = `%${String(c.req.query('q') || '').slice(0, 60)}%`;
+  const { results } = await c.env.DB.prepare(
+    `SELECT p.id,p.full_name,p.phone,p.user_id,
+       (SELECT GROUP_CONCAT(s.first_name||' '||s.last_name, ', ') FROM student_parents sp JOIN students s ON s.school_id=sp.school_id AND s.id=sp.student_id WHERE sp.school_id=p.school_id AND sp.parent_id=p.id) AS children
+     FROM parents p WHERE p.school_id=? AND (p.full_name LIKE ? OR p.phone LIKE ?) ORDER BY p.full_name LIMIT 30`).bind(sid(c), q, q).all();
+  return c.json({ parents: results });
+});
+async function staffRoomLeft(c, roleCode) {
+  if (['parent', 'student'].includes(roleCode)) return true;
+  const cnt = await c.env.DB.prepare("SELECT COUNT(*) n FROM users WHERE school_id=? AND role_id IN (SELECT id FROM roles WHERE code NOT IN ('parent','student'))").bind(sid(c)).first();
+  const lim = await planLimits(c.env.DB, sid(c));
+  return lim.max_staff == null || cnt.n < lim.max_staff;
+}
+school.post('/users', need('users.manage'), async (c) => {
+  const a = c.get('auth'), b = await c.req.json().catch(() => ({}));
+  const role = await c.env.DB.prepare('SELECT id,code FROM roles WHERE code=?').bind(b.role).first();
+  if (!role) return c.json({ error: 'Unknown role' }, 400);
+  // No privilege escalation: you cannot create someone with a rank above or equal to your own, except the Director.
+  if (a.role !== 'director' && ROLE_RANK[role.code] >= ROLE_RANK[a.role]) return c.json({ error: 'You cannot create a user with that role' }, 403);
+  if (role.code === 'director' && a.role !== 'director') return c.json({ error: 'Only a Director can create a Director' }, 403);
+  const username = str(b.username, 40)?.toLowerCase(), fullName = str(b.fullName);
+  if (!username || !fullName || !/^[a-z0-9._-]+$/.test(username)) return c.json({ error: 'Valid username and full name are required' }, 400);
+  if (!passwordIsStrong(b.password)) return c.json({ error: 'Password must be at least 10 characters with letters and numbers' }, 400);
+  const dup = await c.env.DB.prepare('SELECT 1 FROM users WHERE school_id=? AND username=?').bind(sid(c), username).first();
+  if (dup) return c.json({ error: 'That username is taken' }, 409);
+  let parentRow = null;
+  if (b.parentId != null && b.parentId !== '') {
+    if (role.code !== 'parent') return c.json({ error: 'Only a parent login can be linked to a parent record' }, 400);
+    parentRow = await c.env.DB.prepare('SELECT id,user_id FROM parents WHERE id=? AND school_id=?').bind(Number(b.parentId), sid(c)).first();
+    if (!parentRow) return c.json({ error: 'Parent record not found' }, 404);
+    if (parentRow.user_id) return c.json({ error: 'That parent already has a login' }, 409);
+  }
+  const cnt = await c.env.DB.prepare("SELECT COUNT(*) n FROM users WHERE school_id=? AND role_id IN (SELECT id FROM roles WHERE code NOT IN ('parent','student'))").bind(sid(c)).first();
+  const lim = await planLimits(c.env.DB, sid(c));
+  if (!['parent', 'student'].includes(role.code) && lim.max_staff != null && cnt.n >= lim.max_staff) return c.json({ error: 'Staff limit for your plan has been reached' }, 402);
+  const r = await c.env.DB.prepare('INSERT INTO users (school_id,role_id,username,email,full_name,phone,password_hash,must_change_password) VALUES (?,?,?,?,?,?,?,1)')
+    .bind(sid(c), role.id, username, b.email ?? null, fullName, b.phone ?? null, await hashPassword(b.password)).run();
+  if (parentRow) await c.env.DB.prepare('UPDATE parents SET user_id=? WHERE id=? AND school_id=? AND user_id IS NULL').bind(r.meta.last_row_id, parentRow.id, sid(c)).run();
+  await audit(c.env.DB, { schoolId: sid(c), actorType: 'user', actorId: a.id, action: 'user.create', entity: 'user', entityId: r.meta.last_row_id, detail: { role: role.code, parentId: parentRow?.id }, ip: ip(c) });
+  return c.json({ id: r.meta.last_row_id }, 201);
+});
+school.post('/users/:id/status', need('users.manage'), async (c) => {
+  const { status } = await c.req.json().catch(() => ({}));
+  if (!['active', 'disabled'].includes(status)) return c.json({ error: 'Invalid status' }, 400);
+  const id = Number(c.req.param('id'));
+  if (id === c.get('auth').id) return c.json({ error: 'You cannot change your own status' }, 400);
+  const t = await c.env.DB.prepare('SELECT r.code role FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND u.school_id=?').bind(id, sid(c)).first();
+  if (!t) return c.json({ error: 'User not found' }, 404);
+  if (c.get('auth').role !== 'director' && ROLE_RANK[t.role] >= ROLE_RANK[c.get('auth').role]) return c.json({ error: 'Forbidden' }, 403);
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE users SET status=? WHERE id=? AND school_id=?').bind(status, id, sid(c)),
+    c.env.DB.prepare('DELETE FROM sessions WHERE subject_type=? AND subject_id=?').bind('school', id),
+  ]);
+  await audit(c.env.DB, { schoolId: sid(c), actorType: 'user', actorId: c.get('auth').id, action: 'user.status', entity: 'user', entityId: id, detail: { status }, ip: ip(c) });
+  return c.json({ ok: true });
+});
+// Edit a person's details or role.
+school.patch('/users/:id', need('users.manage'), async (c) => {
+  const a = c.get('auth'), id = Number(c.req.param('id')), b = await c.req.json().catch(() => ({}));
+  const t = await c.env.DB.prepare('SELECT u.id,u.full_name,u.email,u.phone,r.code role FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND u.school_id=?').bind(id, sid(c)).first();
+  if (!t) return c.json({ error: 'User not found' }, 404);
+  if (id !== a.id && a.role !== 'director' && ROLE_RANK[t.role] >= ROLE_RANK[a.role]) return c.json({ error: 'Forbidden' }, 403);
+  const sets = [], args = [], changed = {};
+  if ('fullName' in b) { const v = str(b.fullName); if (!v) return c.json({ error: 'Full name is required' }, 400); sets.push('full_name=?'); args.push(v); changed.fullName = true; }
+  for (const [k, col, max] of [['email', 'email', 120], ['phone', 'phone', 40]]) if (k in b) {
+    if (b[k] !== null && b[k] !== '' && !str(b[k], max)) return c.json({ error: `Invalid ${k}` }, 400);
+    sets.push(`${col}=?`); args.push(b[k] ? String(b[k]).trim() : null); changed[k] = true;
+  }
+  let newRole = null;
+  if ('role' in b && b.role !== t.role) {
+    if (id === a.id) return c.json({ error: 'You cannot change your own role' }, 400);
+    newRole = await c.env.DB.prepare('SELECT id,code FROM roles WHERE code=?').bind(b.role).first();
+    if (!newRole) return c.json({ error: 'Unknown role' }, 400);
+    if (a.role !== 'director' && ROLE_RANK[newRole.code] >= ROLE_RANK[a.role]) return c.json({ error: 'You cannot give someone that role' }, 403);
+    if (!(await staffRoomLeft(c, newRole.code)) && ['parent', 'student'].includes(t.role)) return c.json({ error: 'Staff limit for your plan has been reached' }, 402);
+    sets.push('role_id=?'); args.push(newRole.id); changed.role = { from: t.role, to: newRole.code };
+  }
+  if (!sets.length) return c.json({ error: 'Nothing to change' }, 400);
+  const stmts = [c.env.DB.prepare(`UPDATE users SET ${sets.join(',')} WHERE id=? AND school_id=?`).bind(...args, id, sid(c))];
+  if (newRole && newRole.code !== 'parent') stmts.push(c.env.DB.prepare('UPDATE parents SET user_id=NULL WHERE user_id=? AND school_id=?').bind(id, sid(c)));
+  await c.env.DB.batch(stmts);
+  await audit(c.env.DB, { schoolId: sid(c), actorType: 'user', actorId: a.id, action: 'user.update', entity: 'user', entityId: id, detail: changed, ip: ip(c) });
+  return c.json({ ok: true });
+});
+// Director sets a new temporary password (for someone who forgot theirs). They must change it at next sign-in.
+school.post('/users/:id/reset-password', need('users.manage'), async (c) => {
+  const a = c.get('auth'), id = Number(c.req.param('id')), { password } = await c.req.json().catch(() => ({}));
+  if (id === a.id) return c.json({ error: 'Use Change password for your own account' }, 400);
+  const t = await c.env.DB.prepare('SELECT r.code role FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND u.school_id=?').bind(id, sid(c)).first();
+  if (!t) return c.json({ error: 'User not found' }, 404);
+  if (a.role !== 'director' && ROLE_RANK[t.role] >= ROLE_RANK[a.role]) return c.json({ error: 'Forbidden' }, 403);
+  if (!passwordIsStrong(password)) return c.json({ error: 'Password must be at least 10 characters with letters and numbers' }, 400);
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE users SET password_hash=?, must_change_password=1, failed_attempts=0, locked_until=NULL WHERE id=? AND school_id=?').bind(await hashPassword(password), id, sid(c)),
+    c.env.DB.prepare("DELETE FROM sessions WHERE subject_type='school' AND subject_id=?").bind(id),
+  ]);
+  await audit(c.env.DB, { schoolId: sid(c), actorType: 'user', actorId: a.id, action: 'user.password_reset', entity: 'user', entityId: id, ip: ip(c) });
+  return c.json({ ok: true });
+});
+// Director assigns extra permissions. A grantor can only grant permissions they hold themselves.
+school.put('/users/:id/permissions', need('users.manage'), async (c) => {
+  const a = c.get('auth'), id = Number(c.req.param('id'));
+  const { grant = [], revoke = [] } = await c.req.json().catch(() => ({}));
+  const t = await c.env.DB.prepare('SELECT r.code role FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND u.school_id=?').bind(id, sid(c)).first();
+  if (!t) return c.json({ error: 'User not found' }, 404);
+  if (id === a.id) return c.json({ error: 'You cannot change your own permissions' }, 400);
+  if (a.role !== 'director' && ROLE_RANK[t.role] >= ROLE_RANK[a.role]) return c.json({ error: 'Forbidden' }, 403);
+  for (const code of grant) if (!a.perms.includes(code)) return c.json({ error: `You cannot grant a permission you do not hold: ${code}` }, 403);
+  const stmts = [];
+  for (const [codes, granted] of [[grant, 1], [revoke, 0]]) for (const code of codes) {
+    stmts.push(c.env.DB.prepare(
+      `INSERT INTO user_permissions (school_id,user_id,permission_id,granted,granted_by)
+       SELECT ?,?,id,?,? FROM permissions WHERE code=?
+       ON CONFLICT(user_id,permission_id) DO UPDATE SET granted=excluded.granted, granted_by=excluded.granted_by`).bind(sid(c), id, granted, a.id, code));
+  }
+  if (stmts.length) await c.env.DB.batch(stmts);
+  await audit(c.env.DB, { schoolId: sid(c), actorType: 'user', actorId: a.id, action: 'user.permissions', entity: 'user', entityId: id, detail: { grant, revoke }, ip: ip(c) });
+  return c.json({ ok: true });
+});
+
+// ---- Classes ----
+school.get('/classes', need('students.read'), async (c) =>
+  c.json({ classes: (await c.env.DB.prepare('SELECT id,name,stream,level_order FROM classes WHERE school_id=? ORDER BY level_order,name,stream').bind(sid(c)).all()).results }));
+school.post('/classes', need('school.manage'), async (c) => {
+  const b = await c.req.json().catch(() => ({}));
+  const name = str(b.name, 60);
+  if (!name) return c.json({ error: 'Class name is required' }, 400);
+  try {
+    const r = await c.env.DB.prepare('INSERT INTO classes (school_id,name,stream,level_order) VALUES (?,?,?,?)').bind(sid(c), name, b.stream || '', Number(b.levelOrder) || 0).run();
+    return c.json({ id: r.meta.last_row_id }, 201);
+  } catch { return c.json({ error: 'That class already exists' }, 409); }
+});
+
+// ---- Students ----
+async function planLimits(db, schoolId) {
+  return (await db.prepare(
+    `SELECT p.max_students, p.max_staff FROM subscriptions s JOIN subscription_plans p ON p.id=s.plan_id WHERE s.school_id=? ORDER BY s.id DESC LIMIT 1`).bind(schoolId).first()) || {};
+}
+school.get('/students', need('students.read'), async (c) => {
+  const { q, classId, status } = c.req.query();
+  const where = ['s.school_id=?'], args = [sid(c)];
+  if (q) { where.push("(s.first_name LIKE ? OR s.last_name LIKE ? OR s.admission_no LIKE ?)"); args.push(`%${q}%`, `%${q}%`, `%${q}%`); }
+  if (classId) { where.push('s.class_id=?'); args.push(Number(classId)); }
+  where.push('s.status=?'); args.push(status || 'active');
+  const { results } = await c.env.DB.prepare(
+    `SELECT s.id,s.admission_no,s.first_name,s.last_name,s.gender,s.class_id,c.name AS class_name,s.status
+     FROM students s LEFT JOIN classes c ON c.school_id=s.school_id AND c.id=s.class_id
+     WHERE ${where.join(' AND ')} ORDER BY s.last_name,s.first_name LIMIT 500`).bind(...args).all();
+  return c.json({ students: results });
+});
+school.get('/students/:id', need('students.read'), async (c) => {
+  const s = await c.env.DB.prepare('SELECT * FROM students WHERE id=? AND school_id=?').bind(Number(c.req.param('id')), sid(c)).first();
+  if (!s) return c.json({ error: 'Student not found' }, 404);
+  const parents = await c.env.DB.prepare(
+    'SELECT p.id,p.full_name,p.phone,sp.relationship FROM student_parents sp JOIN parents p ON p.school_id=sp.school_id AND p.id=sp.parent_id WHERE sp.school_id=? AND sp.student_id=?').bind(sid(c), s.id).all();
+  return c.json({ student: s, parents: parents.results });
+});
+school.post('/students', need('students.write'), async (c) => {
+  const b = await c.req.json().catch(() => ({}));
+  const first = str(b.firstName, 60), last = str(b.lastName, 60);
+  if (!first || !last) return c.json({ error: 'First and last name are required' }, 400);
+  if (b.gender && !['M', 'F'].includes(b.gender)) return c.json({ error: 'Gender must be M or F' }, 400);
+  const lim = await planLimits(c.env.DB, sid(c));
+  if (lim.max_students != null) {
+    const n = await c.env.DB.prepare("SELECT COUNT(*) n FROM students WHERE school_id=? AND status='active'").bind(sid(c)).first();
+    if (n.n >= lim.max_students) return c.json({ error: 'Student limit for your plan has been reached. Upgrade to admit more students.' }, 402);
+  }
+  // class must belong to this school (also enforced by the composite foreign key)
+  if (b.classId) {
+    const ok = await c.env.DB.prepare('SELECT 1 FROM classes WHERE id=? AND school_id=?').bind(Number(b.classId), sid(c)).first();
+    if (!ok) return c.json({ error: 'Class not found' }, 400);
+  }
+  const admission = str(b.admissionNo, 30) || await nextAdmissionNo(c.env.DB, sid(c));
+  try {
+    const r = await c.env.DB.prepare(
+      "INSERT INTO students (school_id,admission_no,first_name,last_name,other_names,gender,date_of_birth,class_id,admitted_on) VALUES (?,?,?,?,?,?,?,?,date('now'))")
+      .bind(sid(c), admission, first, last, b.otherNames ?? null, b.gender ?? null, b.dateOfBirth ?? null, b.classId ? Number(b.classId) : null).run();
+    await c.env.DB.prepare('INSERT INTO student_history (school_id,student_id,event,created_by) VALUES (?,?,?,?)').bind(sid(c), r.meta.last_row_id, 'admitted', c.get('auth').id).run();
+    await audit(c.env.DB, { schoolId: sid(c), actorType: 'user', actorId: c.get('auth').id, action: 'student.admit', entity: 'student', entityId: r.meta.last_row_id, ip: ip(c) });
+    return c.json({ id: r.meta.last_row_id, admissionNo: admission }, 201);
+  } catch { return c.json({ error: 'That admission number already exists' }, 409); }
+});
+async function nextAdmissionNo(db, schoolId) {
+  const r = await db.prepare(
+    "INSERT INTO app_settings (school_id,key,value) VALUES (?,'admission_seq','1') ON CONFLICT(school_id,key) DO UPDATE SET value=CAST(value AS INTEGER)+1 RETURNING value").bind(schoolId).first();
+  return `${new Date().getFullYear()}/${String(r.value).padStart(4, '0')}`;
+}
+school.post('/students/:id/parents', need('students.write'), async (c) => {
+  const id = Number(c.req.param('id')), b = await c.req.json().catch(() => ({}));
+  const s = await c.env.DB.prepare('SELECT id FROM students WHERE id=? AND school_id=?').bind(id, sid(c)).first();
+  if (!s) return c.json({ error: 'Student not found' }, 404);
+  let parentId = Number(b.parentId) || null;
+  if (parentId) {
+    const ok = await c.env.DB.prepare('SELECT 1 FROM parents WHERE id=? AND school_id=?').bind(parentId, sid(c)).first();
+    if (!ok) return c.json({ error: 'Parent not found' }, 404);
+  } else {
+    const name = str(b.fullName);
+    if (!name) return c.json({ error: 'Parent name is required' }, 400);
+    parentId = (await c.env.DB.prepare('INSERT INTO parents (school_id,full_name,phone,email) VALUES (?,?,?,?)').bind(sid(c), name, b.phone ?? null, b.email ?? null).run()).meta.last_row_id;
+  }
+  await c.env.DB.prepare('INSERT OR REPLACE INTO student_parents (school_id,student_id,parent_id,relationship,is_primary) VALUES (?,?,?,?,?)')
+    .bind(sid(c), id, parentId, b.relationship ?? null, b.isPrimary ? 1 : 0).run();
+  return c.json({ parentId }, 201);
+});
+// Link a parent record to a login account so the parent can use the portal.
+school.post('/parents/:id/link-user', need('users.manage'), async (c) => {
+  const { userId } = await c.req.json().catch(() => ({}));
+  const u = await c.env.DB.prepare("SELECT 1 FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND u.school_id=? AND r.code='parent'").bind(Number(userId), sid(c)).first();
+  if (!u) return c.json({ error: 'Parent user not found' }, 404);
+  const r = await c.env.DB.prepare('UPDATE parents SET user_id=? WHERE id=? AND school_id=?').bind(Number(userId), Number(c.req.param('id')), sid(c)).run();
+  return r.meta.changes ? c.json({ ok: true }) : c.json({ error: 'Parent not found' }, 404);
+});
+
+// ---- Parent portal: a parent sees only their own linked children ----
+school.get('/family/children', need('portal.family'), async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT s.id,s.admission_no,s.first_name,s.last_name,c.name AS class_name,
+       COALESCE((SELECT SUM(amount_minor) FROM student_ledgers l WHERE l.school_id=s.school_id AND l.student_id=s.id),0) AS balance_minor
+     FROM parents p JOIN student_parents sp ON sp.school_id=p.school_id AND sp.parent_id=p.id
+     JOIN students s ON s.school_id=sp.school_id AND s.id=sp.student_id
+     LEFT JOIN classes c ON c.school_id=s.school_id AND c.id=s.class_id
+     WHERE p.school_id=? AND p.user_id=?`).bind(sid(c), c.get('auth').id).all();
+  return c.json({ children: results });
+});
+school.get('/family/children/:id/ledger', need('portal.family'), async (c) => {
+  const id = Number(c.req.param('id'));
+  const own = await c.env.DB.prepare(
+    'SELECT 1 FROM parents p JOIN student_parents sp ON sp.school_id=p.school_id AND sp.parent_id=p.id WHERE p.school_id=? AND p.user_id=? AND sp.student_id=?')
+    .bind(sid(c), c.get('auth').id, id).first();
+  if (!own) return c.json({ error: 'Student not found' }, 404);
+  return c.json(await ledgerFor(c.env.DB, sid(c), id));
+});
+
+export async function ledgerFor(db, schoolId, studentId) {
+  const { results } = await db.prepare(
+    `SELECT id,entry_type,amount_minor,description,term_id,receipt_id,created_at FROM student_ledgers WHERE school_id=? AND student_id=? ORDER BY id`).bind(schoolId, studentId).all();
+  let run = 0;
+  const entries = results.map((e) => ({ ...e, running_balance_minor: (run += e.amount_minor) }));
+  return { entries, balanceMinor: run };
+}
+
+// ---- Academic years and terms ----
+school.get('/academic/terms', need('academics.read'), async (c) =>
+  c.json({ terms: (await c.env.DB.prepare(
+    `SELECT t.id,t.name,t.starts_on,t.ends_on,t.is_current,y.name AS year FROM academic_terms t JOIN academic_years y ON y.school_id=t.school_id AND y.id=t.academic_year_id
+     WHERE t.school_id=? ORDER BY t.starts_on`).bind(sid(c)).all()).results }));
+school.post('/academic/years', need('school.manage'), async (c) => {
+  const b = await c.req.json().catch(() => ({}));
+  if (!str(b.name, 40) || !b.startsOn || !b.endsOn || b.startsOn >= b.endsOn) return c.json({ error: 'Name and a valid date range are required' }, 400);
+  try {
+    const r = await c.env.DB.prepare('INSERT INTO academic_years (school_id,name,starts_on,ends_on,is_current) VALUES (?,?,?,?,?)').bind(sid(c), b.name, b.startsOn, b.endsOn, b.isCurrent ? 1 : 0).run();
+    return c.json({ id: r.meta.last_row_id }, 201);
+  } catch { return c.json({ error: 'That academic year already exists' }, 409); }
+});
+school.post('/academic/terms', need('school.manage'), async (c) => {
+  const b = await c.req.json().catch(() => ({}));
+  const y = await c.env.DB.prepare('SELECT 1 FROM academic_years WHERE id=? AND school_id=?').bind(Number(b.academicYearId), sid(c)).first();
+  if (!y) return c.json({ error: 'Academic year not found' }, 404);
+  if (!str(b.name, 40) || !b.startsOn || !b.endsOn || b.startsOn >= b.endsOn) return c.json({ error: 'Name and a valid date range are required' }, 400);
+  try {
+    const r = await c.env.DB.prepare('INSERT INTO academic_terms (school_id,academic_year_id,name,starts_on,ends_on,is_current) VALUES (?,?,?,?,?,?)')
+      .bind(sid(c), Number(b.academicYearId), b.name, b.startsOn, b.endsOn, b.isCurrent ? 1 : 0).run();
+    return c.json({ id: r.meta.last_row_id }, 201);
+  } catch { return c.json({ error: 'That term already exists' }, 409); }
+});
+school.get('/fee-items', need('finance.read'), async (c) =>
+  c.json({ feeItems: (await c.env.DB.prepare('SELECT id,name FROM fee_items WHERE school_id=?').bind(sid(c)).all()).results }));
+
+school.get('/permissions', need('users.manage'), async (c) =>
+  c.json({ permissions: (await c.env.DB.prepare('SELECT code,description FROM permissions ORDER BY code').all()).results, mine: c.get('auth').perms }));
+school.get('/users/:id/permissions', need('users.manage'), async (c) => {
+  const id = Number(c.req.param('id'));
+  const u = await c.env.DB.prepare('SELECT 1 FROM users WHERE id=? AND school_id=?').bind(id, sid(c)).first();
+  if (!u) return c.json({ error: 'User not found' }, 404);
+  return c.json({ permissions: await effectivePermissions(c.env.DB, id, sid(c)) });
+});
