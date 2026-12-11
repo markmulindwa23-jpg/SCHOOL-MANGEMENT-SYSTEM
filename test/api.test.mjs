@@ -137,9 +137,9 @@ test('consolidated receipt, ledgers, trial balance and reversal', async () => {
   assert.equal((await d.post('/api/finance/receipts', { payerName: 'P', method: 'cash', cashbookId: A.cashbookId, totalMinor: 999, allocations: [{ studentId: s1, amountMinor: 500 }] })).status, 400);
   assert.equal((await d.post('/api/finance/receipts', { payerName: 'P', method: 'cash', cashbookId: A.cashbookId, allocations: [{ studentId: s1, amountMinor: -5 }] })).status, 400);
   assert.equal((await d.post('/api/finance/receipts', { payerName: 'P', method: 'cash', cashbookId: A.cashbookId, allocations: [{ studentId: s1, amountMinor: 300001 }] })).status, 400); // never collect more than the balance
-  assert.equal((await d.post('/api/finance/receipts', { payerName: 'P', method: 'cash', cashbookId: A.cashbookId, allocations: [{ studentId: s1, amountMinor: 1 }] })).status, 400); // no second payment after the account is cleared
   const r = await d.post('/api/finance/receipts', { payerName: 'Mr Okello', method: 'mtn_momo', cashbookId: A.cashbookId, allocations: [{ studentId: s1, amountMinor: 300000 }, { studentId: s2, amountMinor: 150000 }] });
   assert.equal(r.status, 201); assert.equal(r.json.totalMinor, 450000);
+  assert.equal((await d.post('/api/finance/receipts', { payerName: 'P', method: 'cash', cashbookId: A.cashbookId, allocations: [{ studentId: s1, amountMinor: 1 }] })).status, 400); // no second payment after the account is cleared
   const l1 = (await d.get(`/api/finance/students/${s1}/ledger`)).json, l2 = (await d.get(`/api/finance/students/${s2}/ledger`)).json;
   assert.equal(l1.balanceMinor, 0); assert.equal(l2.balanceMinor, 150000);
   const detail = (await d.get(`/api/finance/receipts/${r.json.receiptNo}`)).json;
