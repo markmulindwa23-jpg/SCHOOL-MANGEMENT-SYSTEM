@@ -359,7 +359,6 @@ finance.get('/reports/dashboard', need('finance.read'), async (c) => {
     if (year && term.academic_year_id !== year.id) return c.json({ error: 'The selected term does not belong to that academic year' }, 400);
     if (!year) year = await db.prepare('SELECT id,name,starts_on,ends_on,is_current FROM academic_years WHERE id=? AND school_id=?').bind(term.academic_year_id, s).first();
   }
-  if (!year && !term) year = await db.prepare('SELECT id,name,starts_on,ends_on,is_current FROM academic_years WHERE school_id=? ORDER BY is_current DESC, starts_on DESC LIMIT 1').bind(s).first();
   const cls = q.classId ? await db.prepare('SELECT id,name,stream FROM classes WHERE id=? AND school_id=?').bind(Number(q.classId), s).first() : null;
   if (q.classId && !cls) return c.json({ error: 'Class not found' }, 404);
   const from = term?.starts_on || year?.starts_on || new Date(Date.now() - 15552000000).toISOString().slice(0,10);
