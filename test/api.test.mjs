@@ -32,6 +32,7 @@ async function world() {
   for (const [key, name] of [['a', 'Alpha Primary'], ['b', 'Beta Primary']]) {
     const reg = await client(env).post('/api/public/register-school', { schoolName: name, directorName: `Dir ${key}`, directorUsername: `dir${key}`, directorPassword: PW, planCode: 'trial', email: `${key}@s.test` });
     assert.equal(reg.status, 201);
+    assert.equal(reg.json.schoolUrl, `https://x.test/?school=${reg.json.schoolCode}#/login`);
     const id = env.sqlite.prepare('SELECT id FROM schools WHERE school_code=?').get(reg.json.schoolCode).id;
     // pending schools cannot sign in
     assert.equal((await client(env).login(reg.json.schoolCode, `dir${key}`)).status, 403);
@@ -135,6 +136,7 @@ test('consolidated receipt, ledgers, trial balance and reversal', async () => {
   assert.equal((await d.post('/api/finance/charges', { studentId: s1, termId: A.termId, feeItemId: A.feeItemId, amountMinor: 300000 })).status, 409);
   assert.equal((await d.post('/api/finance/receipts', { payerName: 'P', method: 'cash', cashbookId: A.cashbookId, totalMinor: 999, allocations: [{ studentId: s1, amountMinor: 500 }] })).status, 400);
   assert.equal((await d.post('/api/finance/receipts', { payerName: 'P', method: 'cash', cashbookId: A.cashbookId, allocations: [{ studentId: s1, amountMinor: -5 }] })).status, 400);
+  assert.equal((await d.post('/api/finance/receipts', { payerName: 'P', method: 'cash', cashbookId: A.cashbookId, allocations: [{ studentId: s1, amountMinor: 300001 }] })).status, 400); // never collect more than the balance
   const r = await d.post('/api/finance/receipts', { payerName: 'Mr Okello', method: 'mtn_momo', cashbookId: A.cashbookId, allocations: [{ studentId: s1, amountMinor: 300000 }, { studentId: s2, amountMinor: 150000 }] });
   assert.equal(r.status, 201); assert.equal(r.json.totalMinor, 450000);
   const l1 = (await d.get(`/api/finance/students/${s1}/ledger`)).json, l2 = (await d.get(`/api/finance/students/${s2}/ledger`)).json;
@@ -144,6 +146,8 @@ test('consolidated receipt, ledgers, trial balance and reversal', async () => {
   assert.equal(detail.allocations.reduce((t, a) => t + a.amount_minor, 0), detail.receipt.total_minor);
   let tb = (await d.get('/api/finance/trial-balance')).json; assert.equal(tb.balanced, true);
   assert.equal((await d.get(`/api/finance/cashbook/${A.cashbookId}`)).json.balanceMinor, 450000);
+  const futureBook = (await d.get(`/api/finance/cashbook/${A.cashbookId}?from=2099-01-01`)).json;
+  assert.equal(futureBook.entries.length, 0); assert.equal(futureBook.openingBalanceMinor, 450000); assert.equal(futureBook.balanceMinor, 450000);
   assert.equal(w.env.sqlite.prepare('SELECT COUNT(*) c FROM v_unbalanced_journals').get().c, 0);
   // public verification returns minimal data
   const v = await client(w.env).get(`/api/public/receipts/verify/${r.json.verifyCode}`);
