@@ -1769,3 +1769,53 @@ tbody tr:hover { background: color-mix(in srgb, var(--hover) 68%, transparent); 
     max-width: min(82vw, 280px);
   }
 }
+
+
+/* Static compact navigation dock: never expands over the workspace. */
+@media (min-width: 861px) {
+  .shell { display:block!important; min-height:100vh; padding:0 0 0 78px!important; }
+  .shell[data-pos="right"] { padding:0 78px 0 0!important; }
+  .shell[data-pos="top"] { padding:82px 0 0!important; }
+  .shell[data-pos="bottom"] { padding:0 0 82px!important; }
+  .shell .side { position:fixed!important; z-index:30!important; display:flex; flex-direction:column; width:58px!important; min-width:58px!important; height:auto!important; max-height:min(72vh,680px)!important; overflow:hidden!important; margin:0!important; padding:9px 5px!important; border:1px solid color-mix(in srgb,var(--on-side) 14%,transparent); border-radius:18px!important; box-shadow:0 10px 34px rgba(10,20,35,.16); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); transition:none!important; transform:none!important; }
+  .shell[data-pos="left"] .side { left:12px!important; right:auto!important; top:50%!important; bottom:auto!important; transform:translateY(-50%)!important; }
+  .shell[data-pos="right"] .side { right:12px!important; left:auto!important; top:50%!important; bottom:auto!important; transform:translateY(-50%)!important; }
+  .shell[data-pos="top"] .side,.shell[data-pos="bottom"] .side { left:50%!important; right:auto!important; width:auto!important; min-width:0!important; max-width:calc(100vw - 24px)!important; max-height:72px!important; height:auto!important; flex-direction:row!important; align-items:center!important; padding:6px 10px!important; transform:translateX(-50%)!important; }
+  .shell[data-pos="top"] .side { top:12px!important; bottom:auto!important; }
+  .shell[data-pos="bottom"] .side { bottom:12px!important; top:auto!important; }
+  .shell .side .org { min-height:38px!important; flex:0 0 auto; justify-content:center!important; padding:2px!important; border:0!important; }
+  .shell .side .org-brand { flex:0 0 auto!important; justify-content:center!important; }
+  .shell .side .org-brand img,.shell .side .org-brand .logo { width:32px!important; height:32px!important; max-width:32px!important; max-height:32px!important; object-fit:contain; }
+  .shell .side .org .lbl,.shell .side nav h4,.shell .side nav .gh,.shell .side-toggle { display:none!important; }
+  .shell .side nav { display:flex!important; flex:0 1 auto!important; min-height:0!important; overflow:auto!important; flex-direction:column!important; align-items:stretch!important; gap:3px!important; padding:5px 0!important; }
+  .shell .side nav > a,.shell .side nav .gi a { min-height:38px!important; justify-content:center!important; padding:7px 5px!important; gap:0!important; border-radius:11px!important; }
+  .shell .side nav a .lbl { display:none!important; }
+  .shell[data-labels="1"] { padding-left:220px!important; }
+  .shell[data-labels="1"][data-pos="right"] { padding-left:0!important; padding-right:220px!important; }
+  .shell[data-labels="1"] .side { width:196px!important; min-width:196px!important; }
+  .shell[data-labels="1"] .side nav > a,.shell[data-labels="1"] .side nav .gi a { justify-content:flex-start!important; gap:10px!important; padding-inline:10px!important; }
+  .shell[data-labels="1"] .side nav a .lbl,.shell[data-labels="1"] .side .org .lbl { display:inline!important; }
+  .shell[data-labels="1"] .side .org { justify-content:flex-start!important; }
+  .shell[data-labels="1"] .side .org-brand { flex:1 1 auto!important; }
+  .shell[data-pos="top"] .side nav,.shell[data-pos="bottom"] .side nav { flex-direction:row!important; overflow-x:auto!important; overflow-y:hidden!important; }
+  .shell[data-pos="top"] .side nav > a,.shell[data-pos="top"] .side nav .gi a,.shell[data-pos="bottom"] .side nav > a,.shell[data-pos="bottom"] .side nav .gi a { flex:0 0 38px!important; }
+  .shell[data-pos="top"][data-labels="1"],.shell[data-pos="bottom"][data-labels="1"] { padding-left:0!important; padding-right:0!important; }
+  .shell[data-pos="top"][data-labels="1"] .side,.shell[data-pos="bottom"][data-labels="1"] .side { width:min(94vw,760px)!important; }
+  .shell[data-pos="top"][data-labels="1"] .side nav a .lbl,.shell[data-pos="bottom"][data-labels="1"] .side nav a .lbl { display:none!important; }
+  .shell .side .me { flex:0 0 auto; padding:5px 0 0!important; border:0!important; }
+  .shell .side .me .chip { justify-content:center!important; padding:3px!important; }
+  .shell .side .me .chip .lbl { display:none!important; }
+  .shell .side .me .avatar { width:30px!important; height:30px!important; }
+  .shell[data-pos="top"] .side .me,.shell[data-pos="bottom"] .side .me { padding:0 0 0 6px!important; }
+  .shell .side:is(:hover,:focus-within) { width:inherit!important; box-shadow:0 10px 34px rgba(10,20,35,.16)!important; }
+}
+@media (max-width:860px) {
+  .shell,.shell.side-collapsed,.shell.side-auto-hidden { display:block!important; padding:0 0 72px!important; }
+  .shell > .side { position:fixed!important; z-index:30!important; left:50%!important; right:auto!important; bottom:10px!important; top:auto!important; transform:translateX(-50%)!important; width:min(96vw,560px)!important; max-width:min(96vw,560px)!important; height:58px!important; min-height:58px!important; max-height:58px!important; margin:0!important; padding:5px 8px!important; display:flex!important; flex-direction:row!important; align-items:center!important; border-radius:16px!important; overflow:hidden!important; box-shadow:0 8px 30px rgba(10,20,35,.2); }
+  .shell > .side .org,.shell > .side .me,.shell > .side-toggle { display:none!important; }
+  .shell > .side nav { display:flex!important; flex:1 1 auto!important; flex-direction:row!important; overflow-x:auto!important; overflow-y:hidden!important; padding:0!important; gap:4px!important; }
+  .shell > .side nav h4,.shell > .side nav .gh,.shell > .side nav .lbl { display:none!important; }
+  .shell > .side nav > a,.shell > .side nav .gi a { flex:0 0 42px!important; min-height:42px!important; justify-content:center!important; padding:6px!important; }
+  .shell > main { min-height:100vh; padding:18px 14px 28px!important; }
+}
+@media (prefers-reduced-motion:reduce) { .shell .side,.shell .side * { transition:none!important; animation:none!important; } }
