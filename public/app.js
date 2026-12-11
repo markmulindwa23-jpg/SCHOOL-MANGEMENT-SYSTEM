@@ -855,6 +855,7 @@ async function setupPage() {
       ${field('Email', 'email', `type="email" value="${esc(school.email || '')}"`)}${field('Address', 'address', `value="${esc(school.address || '')}"`)}${field('District', 'district', `value="${esc(school.district || '')}"`)}
       ${field('Currency code', 'currency', `maxlength="3" value="${esc(school.currency)}"`, 'UGX unless you collect in another currency')}</div>
       <p class="err" id="pferr" role="alert"></p><button class="btn" type="submit">Save profile</button></form>
+    <div class="panel school-link-panel"><h2>Your school's sign-in link</h2><p class="muted">Share this link with your staff. It opens the shared platform with this school's code already entered.</p><div class="school-link"><code>${esc(location.origin + '/?school=' + encodeURIComponent(school.school_code) + '#/login')}</code><button class="btn alt" id="copy-workspace-link" type="button">Copy link</button></div><p class="muted">School code: <b>${esc(school.school_code)}</b></p></div>
     <div class="panel"><h2>Classes</h2>${classes.length ? table([{ h: 'Class' }, { h: 'Stream' }], classes.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.stream || '')}</td></tr>`)) : empty('No classes yet', 'Add Baby class, Middle, Top, P1 and so on.')}
       <form id="cf2" class="toolbar">${field('Class name', 'name', 'required')}${field('Stream', 'stream', '', 'Optional')}${field('Order', 'levelOrder', 'type="number" min="0" value="0"', 'Lower numbers list first')}<div><button class="btn" type="submit">Add class</button></div></form></div>
     <div class="panel"><h2>Academic years and terms</h2>${terms.length ? table([{ h: 'Year' }, { h: 'Term' }, { h: 'Starts' }, { h: 'Ends' }], terms.map((t) => `<tr><td>${esc(t.year)}</td><td>${esc(t.name)}</td><td>${esc(t.starts_on)}</td><td>${esc(t.ends_on)}</td></tr>`)) : empty('No terms yet', 'Create the year first, then add its terms.')}
@@ -865,6 +866,7 @@ async function setupPage() {
   hook('#cf2', async (d) => { await api('POST', '/school/classes', { ...d, levelOrder: +d.levelOrder }); toast('Class added'); });
   hook('#yf', async (d) => { const r = await api('POST', '/school/academic/years', { ...d, isCurrent: true }); toast(`Year added. Its id is ${r.id}. Use it when adding terms.`); });
   hook('#tf', async (d) => { await api('POST', '/school/academic/terms', { ...d, academicYearId: +d.academicYearId, isCurrent: true }); toast('Term added'); });
+  $('#copy-workspace-link')?.addEventListener('click', async () => { const link = location.origin + '/?school=' + encodeURIComponent(school.school_code) + '#/login'; try { await navigator.clipboard.writeText(link); toast('School sign-in link copied'); } catch (e) { toast('Copy is unavailable. Select the link instead.', true); } });
 }
 
 /* ---------- appearance page (Director, and platform owner for the platform default) ---------- */
