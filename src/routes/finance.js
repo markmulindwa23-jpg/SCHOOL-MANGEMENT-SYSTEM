@@ -113,6 +113,13 @@ finance.post('/receipts', need('finance.receipt'), async (c) => {
   for (const a of allocs) {
     const ok = await db.prepare("SELECT 1 FROM students WHERE id=? AND school_id=?").bind(Number(a.studentId), s).first();
     if (!ok) return c.json({ error: `Student ${a.studentId} not found` }, 404);
+    // Do not silently post a payment larger than the student's current outstanding balance.
+    // A student with no ledger yet may still make an advance payment before fees are charged.
+    const balance = await db.prepare('SELECT COALESCE(SUM(amount_minor),0) AS balance,COUNT(*) AS entries FROM student_ledgers WHERE school_id=? AND student_id=?').bind(s, Number(a.studentId)).first();
+    if (balance.entries && balance.balance <= 0) return c.json({ error: `Student ${a.studentId} has no outstanding balance to pay` }, 400);
+    if (balance.balance > 0 && a.amountMinor > balance.balance) {
+      return c.json({ error: `Payment for student ${a.studentId} exceeds the outstanding balance of ${balance.balance}` }, 400);
+    }
   }
   if (b.parentId) {
     const ok = await db.prepare('SELECT 1 FROM parents WHERE id=? AND school_id=?').bind(Number(b.parentId), s).first();
@@ -194,10 +201,18 @@ finance.get('/trial-balance', need('finance.read'), async (c) => {
   return c.json({ accounts: results, totalDebits: d, totalCredits: k, balanced: d === k });
 });
 finance.get('/cashbook/:id', need('finance.read'), async (c) => {
+  const s = sid(c), id = Number(c.req.param('id'));
+  const cb = await c.env.DB.prepare('SELECT id,name FROM cashbooks WHERE id=? AND school_id=?').bind(id, s).first();
+  if (!cb) return c.json({ error: 'Cashbook not found' }, 404);
+  const from = c.req.query('from') || '', to = c.req.query('to') || '';
+  const valid = (v) => !v || (/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)));
+  if (!valid(from) || !valid(to) || (from && to && from > to)) return c.json({ error: 'Choose a valid date range' }, 400);
+  const opening = from ? await c.env.DB.prepare("SELECT COALESCE(SUM(CASE direction WHEN 'in' THEN amount_minor ELSE -amount_minor END),0) AS bal FROM financial_transactions WHERE school_id=? AND cashbook_id=? AND txn_date<?").bind(s, id, from).first() : { bal: 0 };
   const { results } = await c.env.DB.prepare(
-    'SELECT id,txn_date,direction,amount_minor,description FROM financial_transactions WHERE school_id=? AND cashbook_id=? ORDER BY id').bind(sid(c), Number(c.req.param('id'))).all();
-  let bal = 0;
-  return c.json({ entries: results.map((t) => ({ ...t, balance_minor: (bal += t.direction === 'in' ? t.amount_minor : -t.amount_minor) })), balanceMinor: bal });
+    'SELECT id,txn_date,direction,amount_minor,description FROM financial_transactions WHERE school_id=? AND cashbook_id=? AND (? IS NULL OR txn_date>=?) AND (? IS NULL OR txn_date<=?) ORDER BY txn_date,id').bind(s, id, from || null, from || null, to || null, to || null).all();
+  let bal = opening.bal, totalIn = 0, totalOut = 0;
+  const entries = results.map((t) => { if (t.direction === 'in') totalIn += t.amount_minor; else totalOut += t.amount_minor; bal += t.direction === 'in' ? t.amount_minor : -t.amount_minor; return { ...t, balance_minor: bal }; });
+  return c.json({ cashbook: cb, entries, openingBalanceMinor: opening.bal, totalInMinor: totalIn, totalOutMinor: totalOut, balanceMinor: bal });
 });
 
 // ---------------------------------------------------------------------------------------------

@@ -3,6 +3,8 @@ name: Test school platform
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [feature/school-workspace-finance-ux]
   workflow_dispatch:
 
 permissions:
@@ -20,6 +22,6 @@ jobs:
           node-version: 22
           cache: npm
       - name: Install dependencies
-        run: npm install
+        run: npm ci
       - name: Run automated tests
         run: npm test
