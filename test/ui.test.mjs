@@ -72,6 +72,9 @@ test('UI: owner approves a school, director sets up and runs the bursar workflow
   assert.ok(b.$('.shell > .side'), 'navigation sidebar is rendered');
   assert.equal(b.$('.shell').classList.contains('side-auto-hidden'), false, 'navigation is not forcibly auto-hidden');
   assert.equal(b.$('.shell').dataset.pos, 'left', 'navigation starts on the left');
+  assert.equal(b.$('.shell').dataset.pin, '0', 'compact navigation is unpinned by default');
+  assert.equal(b.$('.shell').dataset.labels, '0', 'compact navigation hides labels until expanded');
+  assert.equal(b.$('.shell').dataset.slim, '1', 'navigation starts as an icon rail');
   b.click(b.$('#menu-open'));
   await b.until(() => !b.$('#menu-panel').hidden, 'navigation settings panel');
   b.click(b.$('#menu-panel [data-pref="pos"][data-val="right"]'));

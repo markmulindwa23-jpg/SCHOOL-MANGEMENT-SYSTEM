@@ -215,10 +215,10 @@ function getPrefs() {
   // One-time reset: restore the original full-height left navigation for existing devices.
   // Keep the user's theme choice; only reset saved sidebar layout preferences.
   try {
-    if (localStorage.getItem('sms.nav-layout-reset-v1') !== '1') {
+    if (localStorage.getItem('sms.nav-layout-reset-v2') !== '1') {
       const saved = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {};
-      localStorage.setItem('sms.prefs', JSON.stringify({ ...saved, pos: 'left', align: 'start', pinned: true, labels: true }));
-      localStorage.setItem('sms.nav-layout-reset-v1', '1');
+      localStorage.setItem('sms.prefs', JSON.stringify({ ...saved, pos: pick(saved.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(saved.align, ['start', 'middle', 'end'], 'start'), pinned: false, labels: false }));
+      localStorage.setItem('sms.nav-layout-reset-v2', '1');
     }
   } catch (e) { /* storage unavailable */ }
   let p = {}; try { p = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {}; } catch (e) { p = {}; }
