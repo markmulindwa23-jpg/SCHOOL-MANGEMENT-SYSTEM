@@ -666,11 +666,11 @@ async function dashboard() {
   const todo = [];
   if (!classes.classes.length) todo.push('Add your classes under School setup.');
   if (!terms.terms.length) todo.push('Add the academic year and its terms under School setup.');
-  if (todo.length && can('school.manage')) setup = \`<div class="notice"><b>Finish setting up your school</b><ul>\${todo.map((t) => '<li>'+esc(t)+'</li>').join('')}</ul></div>\`;
+  if (todo.length && can('school.manage')) setup = `<div class="notice"><b>Finish setting up your school</b><ul>${todo.map((t) => '<li>'+esc(t)+'</li>').join('')}</ul></div>`;
   if (can('finance.read')) {
     const s = await api('GET', '/finance/summary');
-    facts = \`<dl class="facts"><div><dt>Collected today</dt><dd class="good">\${money(s.collectedTodayMinor)}</dd></div><div><dt>Collected in the last 30 days</dt><dd class="good">\${money(s.collected30dMinor)}</dd></div>
-      <div><dt>Outstanding fees</dt><dd class="owe">\${money(s.outstandingMinor)}</dd></div><div><dt>Students with a balance</dt><dd>\${s.studentsOwing}</dd></div></dl>\`;
+    facts = `<dl class="facts"><div><dt>Collected today</dt><dd class="good">${money(s.collectedTodayMinor)}</dd></div><div><dt>Collected in the last 30 days</dt><dd class="good">${money(s.collected30dMinor)}</dd></div>
+      <div><dt>Outstanding fees</dt><dd class="owe">${money(s.outstandingMinor)}</dd></div><div><dt>Students with a balance</dt><dd>${s.studentsOwing}</dd></div></dl>`;
     try {
       const params = new URLSearchParams();
       for (const k of ['classId','yearId','termId']) if (q.get(k)) params.set(k,q.get(k));
