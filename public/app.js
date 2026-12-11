@@ -212,17 +212,16 @@ const icon = (n) => (ICONS[n] ? `<svg class="ic" viewBox="0 0 24 24" aria-hidden
 
 /* ---------- personal menu preferences (kept on this device only) ---------- */
 function getPrefs() {
-  // One-time reset: restore the original full-height left navigation for existing devices.
-  // Keep the user's theme choice; only reset saved sidebar layout preferences.
+  // Compact, static navigation dock is the default; preserve the user's theme.
   try {
-    if (localStorage.getItem('sms.nav-layout-reset-v2') !== '1') {
+    if (localStorage.getItem('sms.nav-layout-reset-v3') !== '1') {
       const saved = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {};
-      localStorage.setItem('sms.prefs', JSON.stringify({ ...saved, pos: pick(saved.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(saved.align, ['start', 'middle', 'end'], 'start'), pinned: false, labels: false }));
-      localStorage.setItem('sms.nav-layout-reset-v2', '1');
+      localStorage.setItem('sms.prefs', JSON.stringify({ ...saved, pos: pick(saved.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(saved.align, ['start', 'middle', 'end'], 'middle'), labels: false }));
+      localStorage.setItem('sms.nav-layout-reset-v3', '1');
     }
   } catch (e) { /* storage unavailable */ }
   let p = {}; try { p = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {}; } catch (e) { p = {}; }
-  return { pos: pick(p.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(p.align, ['start', 'middle', 'end'], 'middle'), pinned: p.pinned !== false, labels: p.labels !== false, mode: pick(p.mode, ['light', 'dark', 'glass', 'auto'], null), preset: PRESETS.some((x) => x.id === p.preset) ? p.preset : '' };
+  return { pos: pick(p.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(p.align, ['start', 'middle', 'end'], 'middle'), labels: p.labels === true, mode: pick(p.mode, ['light', 'dark', 'glass', 'auto'], null), preset: PRESETS.some((x) => x.id === p.preset) ? p.preset : '' };
 }
 function setPref(k, v) {
   const p = { ...getPrefs(), [k]: v };
@@ -234,7 +233,7 @@ function setPref(k, v) {
 function applyPrefs() {
   const sh = document.querySelector('.shell'); if (!sh) return;
   const p = getPrefs();
-  sh.dataset.pos = p.pos; sh.dataset.align = p.align; sh.dataset.pin = p.pinned ? '1' : '0'; sh.dataset.labels = p.labels ? '1' : '0'; sh.dataset.slim = !p.labels || !p.pinned ? '1' : '0';
+  sh.dataset.pos = p.pos; sh.dataset.align = p.align; sh.dataset.labels = p.labels ? '1' : '0'; sh.dataset.slim = p.labels ? '0' : '1';
 }
 const effMode = () => getPrefs().mode || (state.shown && state.shown.mode) || 'light';
 function modeButtons() {
@@ -250,9 +249,8 @@ function menuPanelHtml() {
   return `<div class="mp-head"><span class="avatar">${esc(String(me.name || '?').trim().charAt(0).toUpperCase())}</span><div><b>${esc(me.name || '')}</b><small>${esc(role)}</small></div></div>
     <h4>Pin the menu to</h4><div class="opts four">${[['left', 'Left', 'pleft'], ['right', 'Right', 'pright'], ['top', 'Top', 'ptop'], ['bottom', 'Bottom', 'pbottom']].map(([v, l, i]) => opt('pos', v, l, i, p.pos === v)).join('')}</div>
     <h4>Place along the edge</h4><div class="opts three">${['start', 'middle', 'end'].map((v, i) => opt('align', v, ends[i], '', p.align === v)).join('')}</div>
-    <h4>Behaviour</h4>
-    <label class="sw"><span><b>Keep the menu pinned open</b><small>Off: the menu slims down and opens when you point at it</small></span><input type="checkbox" role="switch" data-pref="pinned" ${p.pinned ? 'checked' : ''}></label>
-    <label class="sw"><span><b>Show names beside icons</b><small>Off gives a slimmer menu</small></span><input type="checkbox" role="switch" data-pref="labels" ${p.labels ? 'checked' : ''}></label>
+    <h4>Menu size</h4>
+    <label class="sw"><span><b>Show names beside icons</b><small>Off keeps the navigation as a small icon dock.</small></span><input type="checkbox" role="switch" data-pref="labels" ${p.labels ? 'checked' : ''}></label>
     <h4>Theme mode</h4><div class="opts three">${[['light', 'Light', 'sun'], ['dark', 'Dark', 'moon'], ['glass', 'Glass', 'droplet'], ['auto', 'Device', 'auto']].map(([v, l, i]) => opt('mode', v, l, i, cur === v)).join('')}</div>
     <h4>Classic themes</h4><div class="menu-presets">${PRESETS.map((x) => `<button type="button" class="menu-preset" data-pref="preset" data-val="${x.id}" aria-pressed="${p.preset === x.id}"><span class="menu-preset-swatches"><i style="background:${x.t.sidebar}"></i><i style="background:${x.t.primary}"></i><i style="background:${x.t.accent}"></i></span><span>${esc(x.label)}</span></button>`).join('')}</div>
      <p class="muted mp-note">Theme choices are saved on this device only. School branding and sign-in settings are not changed.</p>
