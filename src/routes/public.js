@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { hashPassword, passwordIsStrong } from '../lib/crypto.js';
 import { rateLimit, audit } from '../lib/db.js';
 import { ip } from '../middleware.js';
-import { schoolTheme, platformTheme } from '../lib/theme.js';
+import { platformTheme } from '../lib/theme.js';
 
 export const publicRoutes = new Hono();
 
