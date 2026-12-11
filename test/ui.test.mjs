@@ -82,8 +82,12 @@ test('UI: owner approves a school, director sets up and runs the bursar workflow
   const pin = b.$('#menu-panel input[data-pref="pinned"]');
   assert.equal(pin.checked, false, 'compact navigation is unpinned by default');
   b.click(pin);
-  assert.equal(b.$('.shell').dataset.pin, '1', 'pinning expands the navigation');
-  assert.equal(b.$('.shell').dataset.slim, '0', 'pinned navigation shows labels');
+  assert.equal(b.$('.shell').dataset.pin, '1', 'pinning keeps the navigation open');
+  assert.equal(b.$('.shell').dataset.slim, '1', 'the rail remains compact while labels are hidden');
+  const showLabels = b.$('#menu-panel input[data-pref="labels"]');
+  b.click(showLabels);
+  assert.equal(b.$('.shell').dataset.labels, '1', 'labels can be enabled independently');
+  assert.equal(b.$('.shell').dataset.slim, '0', 'pinned navigation with labels is expanded');
   b.click(pin);
   assert.equal(b.$('.shell').dataset.pin, '0', 'unpinned navigation preference applies');
   assert.equal(b.$('.shell').dataset.slim, '1', 'unpinned navigation uses compact rail');
