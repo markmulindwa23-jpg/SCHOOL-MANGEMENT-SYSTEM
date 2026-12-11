@@ -534,7 +534,7 @@ function dashHead() {
   const h = new Date().getHours(), hello = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
   const acts = [['/receipts/new', 'New receipt', 'finance.receipt', 'receipt'], ['/charges', 'Charge fees', 'finance.journal', 'cash'], ['/students', 'Students', 'students.read', 'users']]
     .filter((x) => can(x[2])).map((x, n) => `<a class="btn${n ? ' alt' : ''}" href="#${x[0]}">${icon(x[3])}${esc(x[1])}</a>`).join('');
-  return `<div class="head"><div><div class="eyebrow">School office</div><h1>${esc(hello)}, ${esc(String(state.me.name || '').split(' ')[0])}</h1><p>${esc(state.school?.name || '')}</p></div><div class="date muted">${esc(new Date().toISOString().slice(0, 10))}</div></div>${acts ? `<div class="actions">${acts}</div>` : ''}`;
+  return `<div class="head dash-head"><div><div class="eyebrow">School office</div><h1>${esc(hello)}, ${esc(String(state.me.name || '').split(' ')[0])}</h1><p>${esc(state.school?.name || '')}</p></div><div class="date muted">${esc(new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date()))}</div></div>${acts ? `<div class="actions dash-actions">${acts}</div>` : ''}`;
 }
 async function dashboard() {
   let facts = '', recent = '', setup = '', chart = '';
@@ -551,11 +551,11 @@ async function dashboard() {
     facts = `<dl class="facts"><div><dt>Collected today</dt><dd class="good">${money(s.collectedTodayMinor)}</dd></div><div><dt>Collected in the last 30 days</dt><dd class="good">${money(s.collected30dMinor)}</dd></div>
       <div><dt>Outstanding fees</dt><dd class="owe">${money(s.outstandingMinor)}</dd></div><div><dt>Students with a balance</dt><dd>${s.studentsOwing}</dd></div></dl>`;
     try { chart = monthlyPanel((await api('GET', '/finance/reports/monthly?months=6')).months); } catch (e) { chart = ''; }
-    recent = `<h2>Latest receipts</h2>` + (s.recent.length ? table([{ h: 'Receipt' }, { h: 'Received from' }, { h: 'Date' }, { h: 'Amount', r: 1 }, { h: 'Status' }],
+    recent = `<section class="panel dashboard-recent"><div class="section-head"><h2>Latest receipts</h2><a href="#/receipts">View all</a></div>` + (s.recent.length ? table([{ h: 'Receipt' }, { h: 'Received from' }, { h: 'Date' }, { h: 'Amount', r: 1 }, { h: 'Status' }],
       s.recent.map((r) => `<tr><td><a href="#/receipts" data-receipt="${esc(r.receipt_no)}">${esc(r.receipt_no)}</a></td><td>${esc(r.payer_name)}</td><td>${esc(r.received_on)}</td><td class="r">${money(r.total_minor)}</td><td>${statusTag(r.status)}</td></tr>`))
-      : `<div class="panel">${empty('No receipts yet', can('finance.receipt') ? 'Issue the first receipt from New receipt.' : 'Receipts will appear here once the bursar issues them.')}</div>`);
+      : empty('No receipts yet', can('finance.receipt') ? 'Issue the first receipt from New receipt.' : 'Receipts will appear here once the bursar issues them.')) + `</section>`;
   } else facts = `<div class="panel"><p>Welcome, ${esc(state.me.name)}. Use the menu to open your work.</p></div>`;
-  shell(dashHead() + setup + facts + chart + recent);
+  shell(dashHead() + setup + facts + (chart || recent ? `<div class="dashboard-grid">${chart}${recent}</div>` : ''));
   document.querySelectorAll('.bar[data-h]').forEach((b) => b.style.setProperty('height', Math.max(Number(b.dataset.h), b.dataset.h === '0' ? 0 : 3) + '%'));
   document.querySelectorAll('[data-receipt]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); receiptDialog(a.dataset.receipt); }));
 }
