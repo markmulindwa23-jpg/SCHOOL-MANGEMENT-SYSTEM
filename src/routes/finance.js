@@ -377,15 +377,13 @@ finance.get('/reports/dashboard', need('finance.read'), async (c) => {
      WHERE r.school_id=? AND r.status='posted' AND r.received_on BETWEEN ? AND ?\${classSql}
      GROUP BY substr(r.received_on,1,7) ORDER BY month\`).bind(s, from, to, ...classArgs).all();
   const collected = new Map(collectionRows.results.map(x => [x.month, Number(x.amount_minor)]));
-  let balanceSql = \`SELECT cl.id,cl.name,cl.stream,COALESCE(SUM(
-      CASE WHEN l.term_id IS NOT NULL THEN l.amount_minor
-           WHEN date(l.created_at) BETWEEN ? AND ? THEN l.amount_minor ELSE 0 END),0) AS balance_minor
+  let balanceSql = \`SELECT cl.id,cl.name,cl.stream,COALESCE(SUM(l.amount_minor),0) AS balance_minor
     FROM classes cl LEFT JOIN students st ON st.school_id=cl.school_id AND st.class_id=cl.id AND st.status='active'
     LEFT JOIN student_ledgers l ON l.school_id=st.school_id AND l.student_id=st.id
     WHERE cl.school_id=?\`;
-  const balanceArgs = [from,to,s];
-  if (term) { balanceSql += ' AND (l.term_id=? OR l.term_id IS NULL)'; balanceArgs.push(term.id); }
-  else if (year) { balanceSql += ' AND (l.term_id IN (SELECT id FROM academic_terms WHERE school_id=? AND academic_year_id=?) OR l.term_id IS NULL)'; balanceArgs.push(s,year.id); }
+  const balanceArgs = [s];
+  if (term) { balanceSql += ' AND (l.term_id=? OR (l.term_id IS NULL AND date(l.created_at) BETWEEN ? AND ?))'; balanceArgs.push(term.id,from,to); }
+  else if (year) { balanceSql += ' AND (l.term_id IN (SELECT id FROM academic_terms WHERE school_id=? AND academic_year_id=?) OR (l.term_id IS NULL AND date(l.created_at) BETWEEN ? AND ?))'; balanceArgs.push(s,year.id,from,to); }
   if (cls) { balanceSql += ' AND cl.id=?'; balanceArgs.push(cls.id); }
   balanceSql += ' GROUP BY cl.id ORDER BY cl.level_order,cl.name,cl.stream';
   const balances = (await db.prepare(balanceSql).bind(...balanceArgs).all()).results;
