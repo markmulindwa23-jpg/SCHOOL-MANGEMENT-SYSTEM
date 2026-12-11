@@ -229,7 +229,7 @@ const ICONS = { grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', user
   school: 'M3 21h18M5 21V9l7-5 7 5v12M10 21v-5h4v5', tag: 'M4 4h8l8 8-8 8-8-8zM8 8h.01', pulse: 'M3 12h4l3-8 4 16 3-8h4', heart: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', lock: 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4', moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z', auto: 'M12 3a9 9 0 1 0 0 18zM12 3v18',
-  pleft: 'M4 5h16v14H4zM9 5v14', pright: 'M4 5h16v14H4zM15 5v14', ptop: 'M4 5h16v14H4zM4 10h16', pbottom: 'M4 5h16v14H4zM4 14h16', chev: 'M7 10l5 5 5-5', out: 'M12 20V8M7 13l5-5 5 5M5 4h14', chart: 'M4 20V10M10 20V4M16 20v-8M22 20H2', globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18' };
+  pleft: 'M4 5h16v14H4zM9 5v14', pright: 'M4 5h16v14H4zM15 5v14', ptop: 'M4 5h16v14H4zM4 10h16', pbottom: 'M4 5h16v14H4zM4 14h16', chev: 'M7 10l5 5 5-5', out: 'M12 20V8M7 13l5-5 5 5M5 4h14', chart: 'M4 20V10M10 20V4M16 20v-8M22 20H2', globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18', bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4', help: 'M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 4M12 17h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z' };
 const icon = (n) => (ICONS[n] ? `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n]}"/></svg>` : '');
 
 /* ---------- personal menu preferences (kept on this device only) ---------- */
@@ -270,6 +270,49 @@ function menuPanelHtml() {
     <button class="btn alt" id="logout" type="button">Sign out</button>`;
 }
 function fillMenuPanel() { const el = document.querySelector('#menu-panel'); if (el) el.innerHTML = menuPanelHtml(); }
+async function openNotifications() {
+  const panel = $('#notice-panel'); if (!panel) return;
+  $('#help-panel').hidden = true; panel.hidden = false; panel.innerHTML = '<div class="tool-panel-head"><b>Notifications</b><button type="button" class="icon-close" data-tool-close="notice-panel">×</button></div><p class="muted">Checking items that need attention…</p>';
+  const items = [];
+  try {
+    if (state.me.type === 'platform') {
+      const st = await api('GET', '/platform/stats');
+      if (st.byStatus?.pending) items.push({ title: 'School applications waiting', detail: `${st.byStatus.pending} school application(s) need review.`, href: '#/schools?status=pending' });
+      if (st.expiringWithin14Days) items.push({ title: 'Subscriptions ending soon', detail: `${st.expiringWithin14Days} school subscription(s) end within 14 days.`, href: '#/schools' });
+    } else {
+      if (can('finance.read')) {
+        const ex = await api('GET', '/finance/expenses?status=pending_approval');
+        if (ex.pendingCount) items.push({ title: 'Expenses awaiting approval', detail: `${ex.pendingCount} request(s), totalling ${money(ex.pendingMinor)}, are waiting.`, href: '#/expenses?status=pending_approval' });
+      }
+      if (can('school.manage')) {
+        const [cl, tr] = await Promise.all([api('GET', '/school/classes'), api('GET', '/school/academic/terms')]);
+        if (!cl.classes.length) items.push({ title: 'School setup incomplete', detail: 'Add classes before admitting and organising students.', href: '#/setup' });
+        if (!tr.terms.length) items.push({ title: 'Academic term not set', detail: 'Create an academic year and term to charge fees correctly.', href: '#/setup' });
+      }
+    }
+  } catch (e) { items.push({ title: 'Could not load updates', detail: e.message, href: '' }); }
+  const content = items.length ? items.map(x => `<a class="notice-item" href="${x.href || '#'}"><b>${esc(x.title)}</b><span>${esc(x.detail)}</span></a>`).join('') : '<div class="notice-empty"><b>You are all caught up</b><span>There are no outstanding action items at the moment.</span></div>';
+  panel.innerHTML = `<div class="tool-panel-head"><b>Notifications</b><button type="button" class="icon-close" data-tool-close="notice-panel">×</button></div>${content}<p class="muted tool-footnote">These are live school action alerts, not push notifications. Refresh this panel to check again.</p><button type="button" class="btn alt" id="notice-refresh">Refresh</button>`;
+  const dot = $('#notice-dot'); if (dot) dot.hidden = !items.length;
+  $('#notice-refresh')?.addEventListener('click', openNotifications);
+}
+function openHelp() {
+  const panel = $('#help-panel'); if (!panel) return;
+  $('#notice-panel').hidden = true; panel.hidden = false;
+  panel.innerHTML = `<div class="tool-panel-head"><b>School system help</b><button type="button" class="icon-close" data-tool-close="help-panel">×</button></div><p class="muted">Ask a question or choose a topic. This built-in guide works without an external AI service.</p><form id="help-search"><input name="question" type="search" placeholder="How do I issue a receipt?" aria-label="Ask for help"><button class="btn" type="submit">Ask</button></form><div class="help-topics"><button type="button" data-help-topic="school code">School code and sign-in link</button><button type="button" data-help-topic="fees">Fees and receipts</button><button type="button" data-help-topic="cashbook">Cashbook and ledger</button><button type="button" data-help-topic="theme">Themes and navigation</button><button type="button" data-help-topic="staff">Staff accounts and permissions</button></div><div class="help-answer" id="help-answer">I can guide you through common tasks in this school system.</div>`;
+}
+function answerHelp(q) {
+  const v = String(q || '').toLowerCase(); let answer = 'Try asking about school sign-in, fees, receipts, the cashbook, student ledgers, themes, navigation or staff accounts.';
+  if (/school code|sign.?in|login|link/.test(v)) answer = 'Every school has its own school code. Share the school-specific sign-in link from School setup or the registration confirmation. The link fills in the school code automatically. Staff still use their own username and password.';
+  else if (/receipt|payment|pay|overpay/.test(v)) answer = 'To issue a receipt, open New receipt, enter the payer, choose the payment method and cashbook, then add each student and the amount allocated to that student. Allocations must be positive whole amounts and must not exceed the student’s current outstanding balance. A receipt is posted only when the allocation total is valid.';
+  else if (/fee|charge|term/.test(v)) answer = 'Open Charge fees, choose the class, academic term and fee item, then enter the fee amount per student. The system skips students already charged for that fee item in that term.';
+  else if (/cashbook|cash book|bank book/.test(v)) answer = 'Open Cashbook. Choose Cash, Bank or Mobile Money, set an optional date range and view opening balance, receipts, payments and the running closing balance. Approved expenses appear as payments out.';
+  else if (/ledger|student statement|statement/.test(v)) answer = 'Open Students, select a student and view the individual ledger. Charges increase the balance; receipts reduce it. The running balance is calculated from posted entries and reversals remain visible for audit.';
+  else if (/theme|appearance|colour|color|dark|light/.test(v)) answer = 'Open Appearance to choose a preset or adjust colours, font, spacing and corners. Changes preview as you edit. Use Preview sign-in page and Preview splash screen before saving. Saved school branding applies to everyone in that school.';
+  else if (/navigation|menu|sidebar|top|bottom|left|right/.test(v)) answer = 'Open your profile/menu control at the bottom of the navigation. You can pin the menu to the left, right, top or bottom, choose its alignment, keep it expanded or slim it down, and show or hide labels.';
+  else if (/staff|teacher|user|permission|password/.test(v)) answer = 'Directors manage accounts under Staff and access. Create each person with their own username and temporary password, choose the correct role, and review permissions. Users should change temporary passwords at first sign-in.';
+  const el = $('#help-answer'); if (el) el.textContent = answer;
+}
 function markModes() { const cur = effMode(); document.querySelectorAll('.modebtn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.val === cur))); }
 
 // Split sign-in page: photo and headline on one side, the form on the other.
@@ -331,6 +374,9 @@ function onUiClick(e) {
     const g = gh.parentElement, shut = !g.classList.contains('closed'); g.classList.toggle('closed', shut); gh.setAttribute('aria-expanded', String(!shut));
     const list = navClosed().filter((x) => x !== gh.dataset.grp); if (shut) list.push(gh.dataset.grp); saveNavClosed(list); settleNavIndicator(); return;
   }
+  const notice = t.closest('#notice-open'); if (notice) { openNotifications(); return; }
+  const help = t.closest('#help-open'); if (help) { openHelp(); return; }
+  const closeTool = t.closest('[data-tool-close]'); if (closeTool) { const p = $('#' + closeTool.dataset.toolClose); if (p) p.hidden = true; return; }
   const pb = t.closest('button[data-pref]');
   if (pb) { setPref(pb.dataset.pref, pb.dataset.val); fillMenuPanel(); markModes(); return; }
   const eye = t.closest('[data-eye]');
@@ -341,6 +387,8 @@ function onUiClick(e) {
 }
 function initUi() {
   document.addEventListener('click', onUiClick);
+  document.addEventListener('submit', (e) => { if (e.target?.id === 'help-search') { e.preventDefault(); answerHelp(formData(e.target).question); } });
+  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-help-topic]'); if (b) answerHelp(b.dataset.helpTopic); });
   document.addEventListener('change', (e) => { const c = e.target.closest && e.target.closest('input[data-pref]'); if (c) setPref(c.dataset.pref, c.checked); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { const p = document.querySelector('#menu-panel'); if (p && !p.hidden) { p.hidden = true; const o = document.querySelector('#menu-open'); if (o) { o.setAttribute('aria-expanded', 'false'); o.focus(); } } } });
 }
@@ -366,7 +414,7 @@ function shell(inner) {
     <div class="org">${logoImg('logo')}<div class="t lbl"><b>${esc(shownName(state.shown))}</b><span>${esc(platform ? 'Platform owner' : 'Code ' + (state.school?.school_code || ''))}</span></div></div>
     <nav aria-label="Main">${links}</nav>
     <div class="me"><button type="button" class="chip" id="menu-open" aria-haspopup="dialog" aria-expanded="false" title="Menu settings and sign out"><span class="avatar">${esc(String(state.me.name || '?').trim().charAt(0).toUpperCase())}</span><span class="lbl"><b>${esc(state.me.name)}</b><small>${esc(platform ? 'Platform owner' : state.me.role)}</small></span></button></div>
-  </aside><main id="main" tabindex="-1">${inner}<p class="legal-foot"><a href="#/privacy">Privacy policy</a><a href="#/terms">Terms and conditions</a></p></main><div class="menu-panel" id="menu-panel" role="dialog" aria-label="Menu settings" hidden></div></div>`;
+  </aside><main id="main" tabindex="-1"><div class="workspace-tools"><span class="workspace-school">${esc(platform ? 'Platform workspace' : (state.school?.name || 'School workspace'))}</span><div class="workspace-actions"><button type="button" class="tool-btn" id="notice-open">${icon('bell')}Notifications<span class="notice-dot" id="notice-dot" hidden></span></button><button type="button" class="tool-btn" id="help-open">${icon('help')}Help centre</button></div></div>${inner}<p class="legal-foot"><a href="#/privacy">Privacy policy</a><a href="#/terms">Terms and conditions</a></p></main><div class="menu-panel" id="menu-panel" role="dialog" aria-label="Menu settings" hidden></div><section class="tool-panel" id="notice-panel" role="dialog" aria-label="Notifications" hidden></section><section class="tool-panel help-panel" id="help-panel" role="dialog" aria-label="Help centre" hidden></section></div>`;
   applyPrefs(); fillMenuPanel();
   placeNavIndicator(true);
   const nav = $('.side nav'), side = $('.side');
@@ -392,7 +440,10 @@ function loginPage() {
   splitPage(loginFormHtml(), loginLinksHtml(state.shown || cleanTheme(DEFAULT_THEME), '<a href="#/forgot">Forgotten password?</a><a href="#/register">Register your school</a><a href="#/platform-login">Platform owner</a>'));
   const user = $('#f-username');
   try {
-    const remembered = localStorage.getItem('sms.code'); if (remembered && !code.value) code.value = remembered;
+    const code = $('#f-schoolCode');
+    const linkedCode = new URLSearchParams(location.search).get('school');
+    const remembered = localStorage.getItem('sms.code');
+    if (linkedCode) code.value = linkedCode.toUpperCase(); else if (remembered && !code.value) code.value = remembered;
     const u = localStorage.getItem('sms.user'); if (u) { user.value = u; $('#f-remember').checked = true; }
   } catch (err) { /* storage unavailable */ }
   $('#login').addEventListener('submit', async (e) => {
@@ -528,7 +579,8 @@ async function registerPage() {
     e.preventDefault();
     try {
       const r = await api('POST', '/public/register-school', formData(e.target));
-      authPage('Application received', r.message, `<p>Your school code is:</p><div class="code-out">${esc(r.schoolCode)}</div><p>Keep this code. You and your staff need it to sign in.</p><a class="btn" href="#/login">Go to sign in</a>`);
+      authPage('Application received', r.message, `<p>Your school code is:</p><div class="code-out">${esc(r.schoolCode)}</div><p>Share this permanent sign-in link with your staff. It opens the login page with your school code already filled in.</p><div class="school-link"><a href="${esc(r.schoolUrl)}" target="_blank" rel="noopener noreferrer">${esc(r.schoolUrl)}</a><button class="btn alt" id="copy-school-link" type="button">Copy school link</button></div><p class="muted">Keep the code and link safe. The platform owner must approve your application before anyone can sign in.</p><a class="btn" href="${esc(r.schoolUrl)}">Go to your school sign in</a>`);
+      $('#copy-school-link')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText(r.schoolUrl); toast('School link copied'); } catch (e) { toast('Copy is unavailable. Select the link instead.', true); } });
     } catch (err) { $('#err').textContent = err.message; }
   });
 }
@@ -769,17 +821,24 @@ async function outstandingPage() {
 }
 async function cashbookPage() {
   const { cashbooks } = await api('GET', '/finance/cashbooks');
-  const id = query().get('id') || (cashbooks[0] && cashbooks[0].id);
-  const cb = id ? await api('GET', '/finance/cashbook/' + id) : { entries: [], balanceMinor: 0 };
-  shell(pageHead('Cashbook', 'Every receipt and payment out, with a running balance.') +
-    `<form class="toolbar" id="cbf">${select('Cashbook', 'id', cashbooks.map((c) => ({ value: c.id, label: c.name })))}<div><button class="btn alt" type="submit">Show</button></div></form>` +
-    (cb.entries.length ? table([{ h: 'Date' }, { h: 'Description' }, { h: 'In', r: 1 }, { h: 'Out', r: 1 }, { h: 'Balance', r: 1 }],
-      cb.entries.map((e) => `<tr><td>${esc(e.txn_date)}</td><td>${esc(e.description)}</td><td class="r">${e.direction === 'in' ? Number(e.amount_minor).toLocaleString('en-US') : ''}</td><td class="r">${e.direction === 'out' ? Number(e.amount_minor).toLocaleString('en-US') : ''}</td><td class="r">${Number(e.balance_minor).toLocaleString('en-US')}</td></tr>`),
-      `<tfoot><tr><td colspan="4">Closing balance</td><td class="r">${money(cb.balanceMinor)}</td></tr></tfoot>`)
-      : `<div class="panel">${empty('No entries yet', 'Receipts paid into this cashbook will appear here.')}</div>`));
+  const q = query(), id = q.get('id') || (cashbooks[0] && cashbooks[0].id);
+  const from = q.get('from') || '', to = q.get('to') || '';
+  const qs = new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) });
+  const cb = id ? await api('GET', '/finance/cashbook/' + id + (qs.size ? '?' + qs : '')) : { entries: [], balanceMinor: 0, openingBalanceMinor: 0, totalInMinor: 0, totalOutMinor: 0 };
+  const cur = state.school?.currency || 'UGX', fmt = (v) => Number(v || 0).toLocaleString('en-US');
+  const rows = cb.entries.map((e) => `<tr><td>${esc(e.txn_date)}</td><td>${esc(e.description)}</td><td>${e.direction === 'in' ? 'Receipt' : 'Payment'}</td><td class="r">${e.direction === 'in' ? fmt(e.amount_minor) : '—'}</td><td class="r">${e.direction === 'out' ? fmt(e.amount_minor) : '—'}</td><td class="r">${fmt(e.balance_minor)}</td></tr>`);
+  shell(pageHead('Cashbook', 'A chronological cash record showing opening balance, receipts, payments and the running closing balance.',
+    '<button class="btn alt" id="cb-print" type="button">Print statement</button>') +
+    `<form class="toolbar" id="cbf">${select('Cashbook', 'id', cashbooks.map((c) => ({ value: c.id, label: c.name })))}${field('From', 'from', `type="date" value="${esc(from)}"`)}${field('To', 'to', `type="date" value="${esc(to)}"`)}<div><button class="btn" type="submit">Show statement</button></div></form>
+    <div class="cashbook-summary"><div><small>Opening balance</small><b>${esc(cur)} ${fmt(cb.openingBalanceMinor)}</b></div><div><small>Total received</small><b class="good">${esc(cur)} ${fmt(cb.totalInMinor)}</b></div><div><small>Total paid out</small><b class="owe">${esc(cur)} ${fmt(cb.totalOutMinor)}</b></div><div><small>Closing balance</small><b>${esc(cur)} ${fmt(cb.balanceMinor)}</b></div></div>` +
+    (rows.length ? table([{ h: 'Date' }, { h: 'Particulars' }, { h: 'Type' }, { h: 'Receipts', r: 1 }, { h: 'Payments', r: 1 }, { h: 'Balance', r: 1 }],
+      rows, `<tfoot><tr><td colspan="5">Closing balance</td><td class="r">${fmt(cb.balanceMinor)}</td></tr></tfoot>`)
+      : `<div class="panel">${empty('No entries in this period', 'Receipts and approved payments will appear here in date order.')}</div>`));
   if (id) $('#f-id').value = id;
-  $('#cbf').addEventListener('submit', (e) => { e.preventDefault(); location.hash = '#/cashbook?id=' + formData(e.target).id; });
+  $('#cbf').addEventListener('submit', (e) => { e.preventDefault(); const d = formData(e.target), p = new URLSearchParams(); if (d.id) p.set('id', d.id); if (d.from) p.set('from', d.from); if (d.to) p.set('to', d.to); location.hash = '#/cashbook?' + p; });
+  $('#cb-print').addEventListener('click', () => { $('#print-root').innerHTML = `<div class="receipt-doc"><h2>${esc(state.school?.name || '')}</h2><h3>${esc(cashbooks.find(x => String(x.id) === String(id))?.name || 'Cashbook')} statement</h3><p>Period: ${esc(from || 'Beginning')} to ${esc(to || 'Today')}</p><p>Opening: ${esc(cur)} ${fmt(cb.openingBalanceMinor)} · Receipts: ${esc(cur)} ${fmt(cb.totalInMinor)} · Payments: ${esc(cur)} ${fmt(cb.totalOutMinor)} · Closing: ${esc(cur)} ${fmt(cb.balanceMinor)}</p>${$('.table-wrap')?.outerHTML || ''}</div>`; window.print(); });
 }
+
 async function trialBalancePage() {
   const t = await api('GET', '/finance/trial-balance');
   const n = (v) => (v ? Number(v).toLocaleString('en-US') : '');
@@ -923,9 +982,10 @@ const suggestUsername = (name) => String(name || '').toLowerCase().trim().replac
 const passwordField = (label, hint) => `<div class="field"><label for="f-password">${esc(label)}</label><div class="pwrow"><input id="f-password" name="password" type="text" required autocomplete="new-password" autocapitalize="none" spellcheck="false"><button type="button" class="btn alt" id="genpw">Generate</button></div><small>${esc(hint)}</small></div>`;
 function credentialsDialog(title, username, password, schoolCode) {
   const code = schoolCode || state.school?.school_code || '';
-  const text = `School code: ${code}\nUsername: ${username}\nTemporary password: ${password}`;
+  const schoolUrl = `${location.origin}/?school=${encodeURIComponent(code)}#/login`;
+  const text = `School sign-in link: ${schoolUrl}\nSchool code: ${code}\nUsername: ${username}\nTemporary password: ${password}`;
   dialog(title, `<p>Give these sign-in details to the person privately. The password is shown only now, and they will be asked to choose their own the first time they sign in.</p>
-    <dl class="creds"><div><dt>School code</dt><dd>${esc(code)}</dd></div><div><dt>Username</dt><dd>${esc(username)}</dd></div><div><dt>Temporary password</dt><dd>${esc(password)}</dd></div></dl>
+    <dl class="creds"><div><dt>School sign-in link</dt><dd><a href="${esc(schoolUrl)}" target="_blank" rel="noopener noreferrer">Open school sign in</a></dd></div><div><dt>School code</dt><dd>${esc(code)}</dd></div><div><dt>Username</dt><dd>${esc(username)}</dd></div><div><dt>Temporary password</dt><dd>${esc(password)}</dd></div></dl>
     <div class="foot"><button class="btn alt" id="copycreds" type="button">Copy details</button><button class="btn" data-close>Done</button></div>`,
     { onMount: (el) => $('#copycreds', el).addEventListener('click', async () => { try { await navigator.clipboard.writeText(text); toast('Copied'); } catch (e) { toast('Copy is not available here. Select the text instead.', true); } }) });
 }
