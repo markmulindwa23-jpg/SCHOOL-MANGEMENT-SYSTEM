@@ -568,3 +568,29 @@ input, select, textarea { border-radius:8px; }
 .auth .box { border-radius:8px; box-shadow:0 8px 28px rgba(16,32,24,.07); border-top:3px solid var(--brand); }
 @media(max-width:860px){ .shell{grid-template-columns:1fr}.side{margin:8px 8px 0;height:auto;max-height:none;position:sticky;top:6px;border-radius:12px}.side nav{max-height:45vh;overflow:auto}main{padding:16px 12px 40px} }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* Bursar sign-in composition: pale forest welcome panel and elevated white sign-in card. */
+.split { background:linear-gradient(135deg,#f5f8f5 0%,#e8f1e9 55%,#dcebe0 100%); }
+.hero { background:radial-gradient(ellipse 45% 45% at 15% 15%,#dcefe2 0%,transparent 72%),linear-gradient(135deg,#f5f8f5 0%,#e8f1e9 55%,#dcebe0 100%); color:#183d2e; }
+.hero-in { padding:48px clamp(28px,6vw,80px); }
+.hero .eyebrow { color:#4b8a69; font-size:12px; font-weight:800; letter-spacing:.2em; text-transform:uppercase; }
+.hero h1 { max-width:12ch; font-size:clamp(36px,4.6vw,58px); font-weight:800; line-height:1.05; letter-spacing:-.025em; color:#183d2e; }
+.hero h1 mark { color:#d4782c; }
+.hero p { max-width:42ch; color:#62796d; font-size:clamp(16px,1.8vw,20px); line-height:1.7; }
+.signin { background:transparent; padding:72px clamp(18px,4vw,52px) 36px; }
+.signin-in { width:min(560px,100%); padding:44px clamp(22px,4vw,48px) 38px; background:rgba(255,255,255,.9); border:1px solid #fff; border-radius:30px; box-shadow:0 22px 60px rgba(23,77,59,.12); }
+.signin-in .logo { max-height:82px; margin:0 auto 14px; }
+.school { color:#176b50; font-size:1.25rem; font-weight:800; }
+.tagline { color:#62796d; margin-bottom:26px; }
+.ifield { height:56px; display:flex; align-items:center; gap:12px; padding:0 16px; margin-bottom:16px; background:rgba(255,255,255,.95); border:1.5px solid #cbded0; border-radius:14px; }
+.ifield:focus-within { border-color:#176b50; box-shadow:0 0 0 3px rgba(23,107,80,.13); }
+.ifield > .ic { position:static; transform:none; flex:none; color:#62796d; }
+.ifield input { flex:1; min-width:0; width:auto; height:100%; padding:0; border:0; outline:0; background:transparent; color:#183d2e; font-size:16px; }
+.ifield .eye { position:static; transform:none; color:#176b50; }
+.check { color:#52695e; font-size:13px; }
+.btn.wide { min-height:58px; border:0; border-radius:30px; background:linear-gradient(90deg,#176b50,#2d9169); box-shadow:0 9px 22px rgba(23,107,80,.18); color:#fff; font-size:16px; letter-spacing:.04em; text-transform:none; }
+.btn.wide:hover { filter:brightness(1.06); background:linear-gradient(90deg,#176b50,#2d9169); }
+.signin .links a { color:#176b50; font-size:13px; }
+.modebtn { width:36px; height:36px; border-radius:8px; }
+@media(max-width:900px){ .hero { min-height:320px; } .hero-in { text-align:left; } .hero h1 { max-width:14ch; } }
+@media(max-width:700px){ .split { grid-template-columns:1fr; } .hero { min-height:230px; } .hero-in { padding:34px 26px; } .hero h1 { font-size:clamp(30px,8vw,42px); } .signin { padding:28px 16px 36px; } .signin-in { padding:34px 22px 28px; border-radius:24px; } .modes { top:10px; right:10px; } }
