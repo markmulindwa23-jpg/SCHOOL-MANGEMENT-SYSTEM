@@ -574,7 +574,8 @@ const LEGAL_PAGES = {
 function legalPage(kind) {
   const p = LEGAL_PAGES[kind];
   document.title = p.title;
-  $('#app').innerHTML = `<div class="auth"><div class="box legal-doc"><p><a href="#/">Back</a></p><h1>${esc(p.title)}</h1>${p.body()}${legalLinksHtml()}</div></div>`;
+  const schoolName = shownName(state.shown || cleanTheme(DEFAULT_THEME));
+  $('#app').innerHTML = `<div class="auth legal-page"><header class="legal-header"><a class="legal-brand" href="#/" aria-label="Back to sign in">${logoImg('logo')}<span><b>${esc(schoolName)}</b><small>School management system</small></span></a><a class="legal-back" href="#/login">Back to sign in</a></header><main class="box legal-doc"><div class="legal-heading"><p class="legal-kicker">SCHOOL INFORMATION</p><h1>${esc(p.title)}</h1><p class="legal-updated">Last updated: ${esc(LEGAL.updated)}</p></div><div class="legal-content">${p.body()}</div><footer class="legal-footer"><p>Questions about this page? Contact the school office or the platform operator.</p>${contactLine()}<div class="legal-footer-links">${legalLinksHtml()}</div><a class="legal-back-bottom" href="#/login">Return to sign in</a></footer></main></div>`;
   window.scrollTo(0, 0);
 }
 

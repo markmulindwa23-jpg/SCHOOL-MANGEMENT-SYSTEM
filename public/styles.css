@@ -856,3 +856,56 @@ input, select, textarea { border-radius:8px; }
   .modes { top:12px; right:12px; }
   .modebtn { width:38px; height:38px; }
 }
+
+
+/* School photos and logos: display the uploaded originals cleanly without distortion. */
+.hero { position:relative; overflow:hidden; isolation:isolate; }
+.hero > img { position:absolute; inset:0; z-index:-2; display:block; width:100%; height:100%; object-fit:cover; object-position:center 48%; }
+.hero[data-img="1"] { color:#fff; background:#173d2e; }
+.hero[data-img="1"]::before { content:""; position:absolute; inset:0; z-index:-1; background:linear-gradient(90deg,rgba(8,31,22,.78) 0%,rgba(8,31,22,.55) 58%,rgba(8,31,22,.2) 100%); }
+.hero[data-img="1"] .eyebrow,.hero[data-img="1"] h1,.hero[data-img="1"] p,
+.hero[data-img="1"] .hero-points b,.hero[data-img="1"] .hero-points small,.hero[data-img="1"] .hero-foot { color:#fff; }
+.hero[data-img="1"] .hero-points i { color:#fff; border-color:rgba(255,255,255,.55); }
+.signin-brand .logo { display:block; width:auto; height:auto; max-width:88px; max-height:76px; object-fit:contain; object-position:center; }
+.school-splash-mark img { object-fit:contain; }
+.legal-page { min-height:100svh; padding:clamp(14px,3vw,34px); background:var(--ground); color:var(--ink); }
+.legal-header { width:min(980px,100%); margin:0 auto 22px; display:flex; align-items:center; justify-content:space-between; gap:18px; }
+.legal-brand { display:flex; align-items:center; gap:12px; color:var(--ink); text-decoration:none; }
+.legal-brand .logo { display:block; width:auto; max-width:58px; max-height:54px; object-fit:contain; }
+.legal-brand b,.legal-brand small { display:block; }
+.legal-brand b { font-size:14px; line-height:1.4; }
+.legal-brand small { margin-top:3px; color:var(--muted); font-size:11px; }
+.legal-back,.legal-back-bottom { color:var(--link); font-size:13px; font-weight:600; text-decoration:none; }
+.legal-back:hover,.legal-back-bottom:hover { text-decoration:underline; text-underline-offset:3px; }
+.legal-page .legal-doc { width:min(900px,100%); margin:0 auto; padding:clamp(24px,5vw,58px); border:1px solid var(--line); border-radius:14px; border-top:3px solid var(--brand); background:var(--panel); color:var(--ink); box-shadow:0 12px 34px rgba(16,32,24,.07); }
+.legal-heading { padding-bottom:24px; border-bottom:1px solid var(--line); }
+.legal-kicker { margin:0 0 9px; color:var(--brand); font-size:10px; font-weight:800; letter-spacing:.13em; }
+.legal-heading h1 { margin:0; color:var(--ink); font-size:clamp(27px,4vw,38px); line-height:1.2; letter-spacing:-.025em; }
+.legal-updated { margin:10px 0 0; color:var(--muted); font-size:12px; }
+.legal-content { max-width:720px; padding:18px 0 8px; }
+.legal-content h2 { margin:27px 0 9px; color:var(--ink); font-size:17px; line-height:1.35; font-weight:700; }
+.legal-content p,.legal-content li { color:var(--muted); font-size:14px; line-height:1.8; }
+.legal-content p { margin:8px 0 13px; }
+.legal-content ul { margin:8px 0 18px; padding-left:22px; }
+.legal-content li { padding:3px 0 3px 4px; }
+.legal-content b { color:var(--ink); font-weight:650; }
+.legal-content a,.legal-footer a { color:var(--link); }
+.legal-footer { margin-top:26px; padding-top:20px; border-top:1px solid var(--line); }
+.legal-footer > p,.legal-footer > p + p { color:var(--muted); font-size:12px; line-height:1.7; }
+.legal-footer-links { margin:14px 0; }
+.legal-footer-links .links { display:flex; flex-wrap:wrap; gap:10px 20px; }
+.legal-footer-links .links a { color:var(--link); font-size:12px; }
+@media(max-width:600px) {
+  .legal-page { padding:12px; }
+  .legal-header { align-items:flex-start; }
+  .legal-brand .logo { max-width:44px; max-height:44px; }
+  .legal-brand b { max-width:190px; font-size:12px; }
+  .legal-page .legal-doc { padding:24px 20px; border-radius:10px; }
+  .legal-content p,.legal-content li { font-size:13px; }
+}
+@media print {
+  .legal-page { padding:0; background:#fff; }
+  .legal-header,.legal-back-bottom,.legal-footer-links { display:none!important; }
+  .legal-page .legal-doc { width:100%; border:0; box-shadow:none; padding:0; }
+  .legal-content p,.legal-content li { color:#222; }
+}
