@@ -192,18 +192,25 @@ test('UI: Director restyles the whole system from the Appearance page; others ca
 
   // Saving persists it for the school
   await b.go('#/appearance'); await b.until(() => b.$('#ap'), 'form again');
-  b.click(b.$('[data-preset=plum]')); b.set('#f-name', 'Hill Portal'); b.set('#f-splashSeconds', '2');
+  b.click(b.$('[data-preset=plum]')); b.set('#f-name', 'Hill Portal'); b.set('#f-tagline', 'Learning together'); b.set('#f-splashSeconds', '2');
   b.submit('#ap');
   await b.until(() => b.$$('.toast').some((x) => x.textContent.includes('Appearance saved')), 'saved toast');
   const stored = JSON.parse(env.sqlite.prepare("SELECT value FROM app_settings WHERE school_id=? AND key='theme'").get(sid).value);
   assert.equal(stored.primary, '#5b2a6e'); assert.equal(stored.name, 'Hill Portal'); assert.equal(stored.splashSeconds, 2);
   assert.equal(b.dom.window.document.title, 'Hill Portal');
 
-  // Staff see the Director's look, and the sign-in page picks it up from the school code
-  const t2 = await signIn('tom'); assert.equal(t2.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#5b2a6e');
+  // Staff receive the school's private theme and the post-login splash identifies their school.
+  const t2 = await signIn('tom');
+  assert.equal(t2.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#5b2a6e');
+  assert.equal(t2.$('#school-splash-name').textContent, 'Hill Primary');
+  assert.equal(t2.$('#school-splash-tag').textContent, 'Learning together');
+  // The public sign-in and opening splash stay on the platform owner's branding,
+  // even after the visitor enters a valid school code.
   const out = await browser(env, '#/login'); await out.until(() => out.$('#login'), 'login');
+  assert.equal(out.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#2457a7');
+  assert.equal(out.$('.school').textContent, 'School Management System');
   const code = out.$('#f-schoolCode'); code.value = 'HILL1234'; code.dispatchEvent(new out.dom.window.Event('change', { bubbles: true }));
-  await out.until(() => out.dom.window.document.documentElement.style.getPropertyValue('--brand') === '#5b2a6e', 'sign-in page themed');
+  assert.equal(out.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#2457a7');
 
   // Reset puts the default back
   await b.until(() => b.$('#apreset'), 'reset button'); b.click(b.$('#apreset'));
@@ -225,8 +232,13 @@ test('UI: a hostile system name is shown as text, not run', async () => {
   assert.equal(b.$('.side img'), null); assert.equal(b.dom.window.__pwned, undefined);
 });
 
-test('UI: split sign-in page follows the school look, with remember-me and a quick theme switch', async () => {
+test('UI: platform controls public sign-in; school branding appears after login', async () => {
   const d1 = createD1(); const env = { DB: d1, sqlite: d1.sqlite }; const hash = await hashPassword(PW);
+  env.sqlite.prepare("INSERT INTO app_settings (school_id,key,value) VALUES (0,'theme',?)").run(JSON.stringify({
+    name: 'School Platform', tagline: 'Staff access', motto: 'Platform welcome', loginTitle: 'Sign in to your Bursar account',
+    loginHighlight: 'Bursar', loginText: 'Fees and records for your school.', website: 'https://platform.example.org/',
+    loginImage: 'data:image/png;base64,iVBORw0KGgo='
+  }));
   env.sqlite.prepare("INSERT INTO schools (school_code,name,status) VALUES ('HILL1234','Hill Primary','active')").run();
   const sid = env.sqlite.prepare("SELECT id FROM schools WHERE school_code='HILL1234'").get().id;
   env.sqlite.prepare("INSERT INTO users (school_id,role_id,username,full_name,password_hash) VALUES (?,(SELECT id FROM roles WHERE code='director'),'grace','Grace Namuli',?)").run(sid, hash);
@@ -234,11 +246,12 @@ test('UI: split sign-in page follows the school look, with remember-me and a qui
     website: 'https://hill.example.org/', loginImage: 'data:image/png;base64,iVBORw0KGgo=', tagline: 'Fees & records', name: 'Hill Primary School' }));
   const b = await browser(env, '#/login'); await b.until(() => b.$('#login'), 'login');
   const code = b.$('#f-schoolCode'); code.value = 'HILL1234'; code.dispatchEvent(new b.dom.window.Event('change', { bubbles: true }));
-  await b.until(() => b.$('.hero mark'), 'themed sign-in page');
+  await b.until(() => b.$('.hero mark'), 'platform-branded sign-in page');
   assert.equal(b.$('.hero mark').textContent, 'Bursar'); assert.equal(b.$('.hero h1').textContent, 'Sign in to your Bursar account');
-  assert.equal(b.$('.hero .eyebrow').textContent, 'God cares'); assert.ok(b.$('.hero img').src.startsWith('data:image/png'));
-  assert.equal(b.$('.school').textContent, 'Hill Primary School'); assert.equal(b.$('.signin .links a[target=_blank]').href, 'https://hill.example.org/');
+  assert.equal(b.$('.hero .eyebrow').textContent, 'Platform welcome'); assert.ok(b.$('.hero img').src.startsWith('data:image/png'));
+  assert.equal(b.$('.school').textContent, 'School Platform'); assert.equal(b.$('.signin .links a[target=_blank]').href, 'https://platform.example.org/');
   assert.equal(b.$('.signin .links a[target=_blank]').rel, 'noopener noreferrer');
+  assert.equal(b.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#2457a7');
   // password eye
   b.click(b.$('[data-eye]')); assert.equal(b.$('#f-password').type, 'text'); b.click(b.$('[data-eye]')); assert.equal(b.$('#f-password').type, 'password');
   // quick theme switch is personal to this device
@@ -249,6 +262,9 @@ test('UI: split sign-in page follows the school look, with remember-me and a qui
   // remember me keeps the username (never the password)
   b.set('#f-username', 'grace'); b.set('#f-password', PW); b.$('#f-remember').checked = true; b.submit('#login');
   await b.until(() => b.$('#logout'), 'signed in');
+  assert.equal(b.$('#school-splash-name').textContent, 'Hill Primary');
+  assert.equal(b.$('#school-splash-tag').textContent, 'God cares');
+  assert.equal(b.$('#school-splash-link').href, 'https://hill.example.org/');
   assert.equal(b.dom.window.localStorage.getItem('sms.user'), 'grace');
   assert.ok(!JSON.stringify(Object.entries(b.dom.window.localStorage)).includes(PW));
 });

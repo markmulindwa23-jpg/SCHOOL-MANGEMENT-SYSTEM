@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { hashPassword, passwordIsStrong } from '../lib/crypto.js';
 import { rateLimit, audit } from '../lib/db.js';
 import { ip } from '../middleware.js';
-import { schoolTheme, platformTheme } from '../lib/theme.js';
+import { platformTheme } from '../lib/theme.js';
 
 export const publicRoutes = new Hono();
 
@@ -50,14 +50,9 @@ publicRoutes.post('/register-school', async (c) => {
   return c.json({ schoolCode: code, status: 'pending', message: 'Application received. You can sign in once it has been approved.' }, 201);
 });
 
-// Look of the splash and sign-in screens before anyone is signed in. A known, active school code
-// gets that school's look; anything else gets the platform default.
+// Public splash and sign-in branding is controlled only by the platform owner.
+// School-specific badges and identity are fetched after a successful school sign-in.
 publicRoutes.get('/theme', async (c) => {
   if (!(await rateLimit(c.env.DB, `theme:${ip(c)}`, 60, 600))) return c.json({ error: 'Too many requests' }, 429);
-  const code = String(c.req.query('schoolCode') || '').toUpperCase().slice(0, 20);
-  if (code) {
-    const s = await c.env.DB.prepare("SELECT id FROM schools WHERE school_code=? AND status IN ('trial','active')").bind(code).first();
-    if (s) return c.json(await schoolTheme(c.env.DB, s.id));
-  }
   return c.json(await platformTheme(c.env.DB));
 });

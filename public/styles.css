@@ -594,3 +594,27 @@ input, select, textarea { border-radius:8px; }
 .modebtn { width:36px; height:36px; border-radius:8px; }
 @media(max-width:900px){ .hero { min-height:320px; } .hero-in { text-align:left; } .hero h1 { max-width:14ch; } }
 @media(max-width:700px){ .split { grid-template-columns:1fr; } .hero { min-height:230px; } .hero-in { padding:34px 26px; } .hero h1 { font-size:clamp(30px,8vw,42px); } .signin { padding:28px 16px 36px; } .signin-in { padding:34px 22px 28px; border-radius:24px; } .modes { top:10px; right:10px; } }
+
+
+/* The second, school-specific welcome screen is shown only after a successful school sign-in. */
+.school-splash[hidden] { display:none !important; }
+.school-splash { position:fixed; inset:0; z-index:10001; display:grid; place-items:center; padding:24px; overflow:auto; color:#fff; background:var(--school-splash-bg,#101713); opacity:1; transition:opacity .22s ease; }
+.school-splash.out { opacity:0; }
+.school-splash::before,.school-splash::after { content:""; position:absolute; pointer-events:none; border-radius:50%; filter:blur(2px); }
+.school-splash::before { width:min(70vw,620px); aspect-ratio:1; top:-28%; right:-15%; background:radial-gradient(circle,rgba(76,197,154,.2),transparent 68%); }
+.school-splash::after { width:min(55vw,480px); aspect-ratio:1; bottom:-32%; left:-14%; background:radial-gradient(circle,rgba(212,120,44,.16),transparent 68%); }
+.school-splash-card { position:relative; z-index:1; width:min(520px,100%); padding:clamp(30px,6vw,58px); text-align:center; border:1px solid rgba(255,255,255,.13); border-radius:26px; background:rgba(255,255,255,.055); box-shadow:0 24px 80px rgba(0,0,0,.22); backdrop-filter:blur(16px); animation:school-arrive .42s cubic-bezier(.2,.8,.2,1) both; }
+.school-splash-mark { width:104px; height:104px; margin:0 auto 25px; display:grid; place-items:center; border-radius:26px; overflow:hidden; color:#fff; background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.18); font-size:32px; font-weight:800; letter-spacing:.04em; }
+.school-splash-mark img { width:100%; height:100%; object-fit:contain; padding:8px; background:#fff; }
+.school-splash-mark img:not([hidden]) + span { display:none; }
+.school-splash-kicker { color:var(--accent,#d4782c); font-size:11px; font-weight:800; letter-spacing:.2em; }
+.school-splash-card .school-splash-title { margin:12px 0 8px; color:#fff; font-size:clamp(26px,5vw,38px); line-height:1.12; }
+.school-splash-card p { margin:0; color:rgba(255,255,255,.72); font-size:15px; }
+.school-splash-card a { display:inline-block; margin-top:20px; color:#fff; font-weight:700; text-decoration:underline; text-underline-offset:4px; }
+.school-splash-card a[hidden] { display:none; }
+.school-splash-progress { width:min(220px,80%); height:3px; margin:30px auto 12px; overflow:hidden; border-radius:9px; background:rgba(255,255,255,.15); }
+.school-splash-progress span { display:block; width:100%; height:100%; transform-origin:left; background:var(--accent,#d4782c); animation:school-progress 1.35s linear both; }
+.school-splash-card small { color:rgba(255,255,255,.5); font-size:11px; }
+@keyframes school-arrive { from { opacity:0; transform:translateY(12px) scale(.985); } to { opacity:1; transform:translateY(0) scale(1); } }
+@keyframes school-progress { from { transform:scaleX(0); } to { transform:scaleX(1); } }
+@media(prefers-reduced-motion:reduce) { .school-splash,.school-splash-card { animation:none!important; transition:none!important; } .school-splash-progress span { animation:none!important; } }
