@@ -208,7 +208,7 @@ finance.get('/cashbook/:id', need('finance.read'), async (c) => {
   if (!valid(from) || !valid(to) || (from && to && from > to)) return c.json({ error: 'Choose a valid date range' }, 400);
   const opening = from ? await c.env.DB.prepare("SELECT COALESCE(SUM(CASE direction WHEN 'in' THEN amount_minor ELSE -amount_minor END),0) AS bal FROM financial_transactions WHERE school_id=? AND cashbook_id=? AND txn_date<?").bind(s, id, from).first() : { bal: 0 };
   const { results } = await c.env.DB.prepare(
-    'SELECT id,txn_date,direction,amount_minor,description FROM financial_transactions WHERE school_id=? AND cashbook_id=? AND (?=\\'\\' OR txn_date>=?) AND (?=\\'\\' OR txn_date<=?) ORDER BY txn_date,id').bind(s, id, from, from, to, to).all();
+    'SELECT id,txn_date,direction,amount_minor,description FROM financial_transactions WHERE school_id=? AND cashbook_id=? AND (? IS NULL OR txn_date>=?) AND (? IS NULL OR txn_date<=?) ORDER BY txn_date,id').bind(s, id, from || null, from || null, to || null, to || null).all();
   let bal = opening.bal, totalIn = 0, totalOut = 0;
   const entries = results.map((t) => { if (t.direction === 'in') totalIn += t.amount_minor; else totalOut += t.amount_minor; bal += t.direction === 'in' ? t.amount_minor : -t.amount_minor; return { ...t, balance_minor: bal }; });
   return c.json({ cashbook: cb, entries, openingBalanceMinor: opening.bal, totalInMinor: totalIn, totalOutMinor: totalOut, balanceMinor: bal });
