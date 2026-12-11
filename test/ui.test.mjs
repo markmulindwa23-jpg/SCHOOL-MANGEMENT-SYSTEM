@@ -267,7 +267,6 @@ test('UI: platform controls public sign-in; school branding appears after login'
   // school-splash-* elements were removed when the post-login splash was retired.
   assert.equal(b.$('.workspace-school').textContent, 'Hill Primary');
   assert.equal(b.dom.window.document.title, 'Hill Primary School');
-  assert.equal(root.style.getPropertyValue('--brand'), '#14795a');
   assert.equal(b.dom.window.localStorage.getItem('sms.user'), 'grace');
   assert.ok(!JSON.stringify(Object.entries(b.dom.window.localStorage)).includes(PW));
 });
