@@ -110,9 +110,10 @@ function cleanTheme(t) {
 }
 function applyTheme(raw, updateSplash = true) {
   const t = cleanTheme(raw), root = document.documentElement, set = (k, v) => root.style.setProperty(k, v);
-  const mode = getPrefs().mode || t.mode, dark = mode === 'dark' || (mode === 'auto' && prefersDark());
+  const mode = getPrefs().mode || t.mode, dark = mode === 'dark' || (mode === 'auto' && prefersDark()), glass = mode === 'glass';
   const official = t.primary === '#2457a7', navy = t.sidebar === '#142d4e';
   root.dataset.mode = dark ? 'dark' : 'light';
+  root.dataset.surface = glass ? 'glass' : 'solid';
   // Exact official palette for the default colours; other colours get a derived, readable equivalent.
   const P = dark
     ? { ink: '#f1f5f9', muted: '#a8b6c9', line: '#2a3a50', panel: '#162338', soft: '#1c2b42', field: '#1c2b42', fieldLine: '#3a4d68', ground: '#0b1220', hover: '#1c2b42', secondary: '#1c2b42',
@@ -151,7 +152,7 @@ function fillSplash(t) {
   $('#splash-name', s).textContent = shownName(t);
   $('#splash-tag', s).textContent = t.tagline;
   const img = $('#splash-logo', s);
-  if (t.logo) { img.src = t.logo; img.hidden = false; } else { img.removeAttribute('src'); img.hidden = true; }
+  img.src = t.logo || 'assets/scholarlink-logo.svg'; img.hidden = false;
 }
 function fillSchoolSplash() {
   const s = $('#school-splash'); if (!s || state.me?.type !== 'school') return false;
@@ -190,7 +191,7 @@ function playSchoolSplash() {
     document.addEventListener('keydown', onKey);
   });
 }
-const logoImg = (cls) => (state.shown && state.shown.logo ? `<img class="${cls}" src="${esc(state.shown.logo)}" alt="">` : '');
+const logoImg = (cls) => `<img class="${cls}" src="${esc(state.shown && state.shown.logo ? state.shown.logo : 'assets/scholarlink-logo.svg')}" alt="ScholarLink">`;
 
 // Show the splash for `seconds`, and keep it until `ready` settles. A click or key press dismisses it.
 function playSplash(seconds, ready) {
@@ -222,7 +223,7 @@ async function loadPublicTheme() {
 }
 if (window.matchMedia) { try { window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (state.theme) applyTheme(state.shown || state.theme); }); } catch (e) { /* old browser */ } }
 
-const ICONS = { grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', users: 'M16 20v-1a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v1M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM20 20v-1a3.5 3.5 0 0 0-2.5-3.3M15.5 4.2a3.5 3.5 0 0 1 0 6.6',
+const ICONS = { droplet: 'M12 2.7C9.8 6 6 9.5 6 13.5a6 6 0 0 0 12 0c0-4-3.8-7.5-6-10.8zM9.5 14.5a2.5 2.5 0 0 0 2.5 2.5', grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', users: 'M16 20v-1a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v1M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM20 20v-1a3.5 3.5 0 0 0-2.5-3.3M15.5 4.2a3.5 3.5 0 0 1 0 6.6',
   receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', plus: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 8v8M8 12h8', cash: 'M3 7h18v10H3zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6.5 10v4M17.5 10v4',
   list: 'M5 6h14M5 12h14M5 18h9', book: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11', scale: 'M12 4v16M7 20h10M5 8h14M5 8l-3 7h6zM19 8l-3 7h6z',
   shield: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z', sliders: 'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M6 15v4', palette: 'M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-.7-1.6-.7-2.5.7-1.5 2.2-1.5H18a3 3 0 0 0 3-3 9 9 0 0 0-9-9zM7.5 11.5h.01M10 7.5h.01M15 8h.01',
@@ -244,7 +245,7 @@ function getPrefs() {
     }
   } catch (e) { /* storage unavailable */ }
   let p = {}; try { p = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {}; } catch (e) { p = {}; }
-  return { pos: pick(p.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(p.align, ['start', 'middle', 'end'], 'middle'), pinned: p.pinned !== false, labels: p.labels !== false, mode: pick(p.mode, ['light', 'dark', 'auto'], null) };
+  return { pos: pick(p.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(p.align, ['start', 'middle', 'end'], 'middle'), pinned: p.pinned !== false, labels: p.labels !== false, mode: pick(p.mode, ['light', 'dark', 'glass', 'auto'], null) };
 }
 function setPref(k, v) {
   const p = { ...getPrefs(), [k]: v };
@@ -260,7 +261,7 @@ function applyPrefs() {
 const effMode = () => getPrefs().mode || (state.shown && state.shown.mode) || 'light';
 function modeButtons() {
   const cur = effMode();
-  return [['light', 'sun', 'Light'], ['dark', 'moon', 'Dark'], ['auto', 'auto', 'Follow this device']]
+  return [['light', 'sun', 'Light'], ['dark', 'moon', 'Dark'], ['glass', 'droplet', 'Glass'], ['auto', 'auto', 'Follow this device']]
     .map(([v, ic, l]) => `<button type="button" class="modebtn" data-pref="mode" data-val="${v}" aria-pressed="${cur === v}" aria-label="${l}" title="${l}">${icon(ic)}</button>`).join('');
 }
 function menuPanelHtml() {
@@ -274,7 +275,7 @@ function menuPanelHtml() {
     <h4>Behaviour</h4>
     <label class="sw"><span><b>Keep the menu pinned open</b><small>Off: the menu slims down and opens when you point at it</small></span><input type="checkbox" role="switch" data-pref="pinned" ${p.pinned ? 'checked' : ''}></label>
     <label class="sw"><span><b>Show names beside icons</b><small>Off gives a slimmer menu</small></span><input type="checkbox" role="switch" data-pref="labels" ${p.labels ? 'checked' : ''}></label>
-    <h4>Theme</h4><div class="opts three">${[['light', 'Light', 'sun'], ['dark', 'Dark', 'moon'], ['auto', 'Device', 'auto']].map(([v, l, i]) => opt('mode', v, l, i, cur === v)).join('')}</div>
+    <h4>Theme</h4><div class="opts three">${[['light', 'Light', 'sun'], ['dark', 'Dark', 'moon'], ['glass', 'Glass', 'droplet'], ['auto', 'Device', 'auto']].map(([v, l, i]) => opt('mode', v, l, i, cur === v)).join('')}</div>
     <p class="muted mp-note">These choices are saved on this device only.</p>
     <button class="btn alt" id="logout" type="button">Sign out</button>`;
 }
@@ -328,7 +329,7 @@ function markModes() { const cur = effMode(); document.querySelectorAll('.modebt
 function splitHtml(t, formHtml, linksHtml) {
   const head = t.loginTitle || 'Sign in to your account', hl = t.loginHighlight, i = hl ? head.indexOf(hl) : -1;
   const h = i < 0 ? esc(head) : `${esc(head.slice(0, i))}<mark>${esc(hl)}</mark>${esc(head.slice(i + hl.length))}`;
-  return `<div class="split"><section class="hero" data-img="${t.loginImage ? 1 : 0}">${t.loginImage ? `<img src="${esc(t.loginImage)}" alt="">` : ''}
+  return `<div class="split"><section class="hero" data-img="1">${t.loginImage ? `<img src="${esc(t.loginImage)}" alt="">` : `<img src="assets/scholarlink-banner.svg" alt="ScholarLink school management system">`}
     <div class="hero-in">${t.motto ? `<div class="eyebrow">${esc(t.motto)}</div>` : ''}<h1>${h}</h1><p>${esc(t.loginText || 'Manage fees, receipts and student records in one place.')}</p></div></section>
     <section class="signin"><div class="modes">${modeButtons()}</div><div class="signin-in">${logoImg('logo')}<div class="school">${esc(shownName(t))}</div><div class="tagline">${esc(t.tagline || 'School management system')}</div>${formHtml}${linksHtml}</div></section></div>`;
 }
