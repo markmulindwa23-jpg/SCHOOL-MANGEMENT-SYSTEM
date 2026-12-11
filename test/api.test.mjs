@@ -237,7 +237,7 @@ test('bulk charging, outstanding report, summary and permission listing', async 
   assert.ok((await d.get(`/api/school/users/${w.env.sqlite.prepare("SELECT id FROM users WHERE username='dira'").get().id}/permissions`)).json.permissions.includes('finance.approve'));
 });
 
-test('APPEARANCE: only the Director changes it, it is validated, isolated per school, and public for sign-in', async () => {
+test('APPEARANCE: only the Director changes school branding; public sign-in remains platform-branded', async () => {
   const w = await world(), d = w.a.dir;
   const mkUser = (u, role) => d.post('/api/school/users', { username: u, fullName: u, role, password: PW });
   await mkUser('teach9', 'teacher'); await mkUser('burs9', 'bursar');
@@ -279,9 +279,10 @@ test('APPEARANCE: only the Director changes it, it is validated, isolated per sc
   assert.equal((await w.a.dir.get('/api/school/theme')).json.theme.primary, '#1e5b45');
   assert.equal((await w.b.dir.get('/api/school/theme')).json.theme.primary, '#ff0000');
 
-  // Public: the sign-in screen can fetch a school's look by code, unknown codes get the platform default, no session needed
+  // Public sign-in always receives the platform owner's theme, even when a school code is supplied.
   const pub = await client(w.env).get(`/api/public/theme?schoolCode=${w.a.code.toLowerCase()}`);
-  assert.equal(pub.status, 200); assert.equal(pub.json.theme.primary, '#1e5b45');
+  assert.equal(pub.status, 200); assert.equal(pub.json.theme.primary, '#2457a7');
+  assert.equal(pub.json.fallbackName, 'School Management System');
   assert.ok(!JSON.stringify(pub.json).includes('hash'));
   const unknown = await client(w.env).get('/api/public/theme?schoolCode=NOPE0000');
   assert.equal(unknown.json.fallbackName, 'School Management System'); assert.equal(unknown.json.theme.primary, '#2457a7');
@@ -316,7 +317,9 @@ test('APPEARANCE: sign-in page fields are validated and reach the public sign-in
   const ok = await d.put('/api/school/theme', { motto: 'God cares', loginTitle: 'Sign in to your Bursar account', loginHighlight: 'Bursar', loginText: 'Fees and receipts.', website: 'https://hill.example.org/', loginImage: photo });
   assert.equal(ok.status, 200); assert.equal(ok.json.theme.loginHighlight, 'Bursar'); assert.equal(ok.json.theme.loginImage, photo);
   const pub = (await client(w.env).get(`/api/public/theme?schoolCode=${w.a.code}`)).json.theme;
-  assert.equal(pub.motto, 'God cares'); assert.equal(pub.website, 'https://hill.example.org/'); assert.equal(pub.loginImage, photo);
+  assert.equal(pub.motto, ''); assert.equal(pub.website, ''); assert.equal(pub.loginImage, null);
+  const privateSchoolLook = (await d.get('/api/school/theme')).json.theme;
+  assert.equal(privateSchoolLook.motto, 'God cares'); assert.equal(privateSchoolLook.website, 'https://hill.example.org/'); assert.equal(privateSchoolLook.loginImage, photo);
   for (const bad of [{ website: 'javascript:alert(1)' }, { website: 'ftp://x.test/a' }, { website: 'https://a.test/"onmouseover=1' }, { website: 'x'.repeat(300) },
     { loginImage: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=' }, { loginImage: 'https://evil.test/a.jpg' }, { loginImage: 'data:image/jpeg;base64,' + 'A'.repeat(200001) },
     { motto: 'x'.repeat(41) }, { loginTitle: 'x'.repeat(81) }, { loginHighlight: 'x'.repeat(31) }, { loginText: 'x'.repeat(161) }, { motto: 7 }]) {
