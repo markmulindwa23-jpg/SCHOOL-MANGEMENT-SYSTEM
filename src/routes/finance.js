@@ -371,27 +371,27 @@ finance.get('/reports/dashboard', need('finance.read'), async (c) => {
   const terms = (await db.prepare('SELECT id,name,academic_year_id,starts_on,ends_on FROM academic_terms WHERE school_id=? ORDER BY starts_on DESC').bind(s).all()).results;
   const classSql = cls ? ' AND st.class_id=?' : '', classArgs = cls ? [cls.id] : [];
   const collectionRows = await db.prepare(
-    \`SELECT substr(r.received_on,1,7) AS month,COALESCE(SUM(ra.amount_minor),0) AS amount_minor
+    `SELECT substr(r.received_on,1,7) AS month,COALESCE(SUM(ra.amount_minor),0) AS amount_minor
      FROM receipts r JOIN receipt_allocations ra ON ra.school_id=r.school_id AND ra.receipt_id=r.id
      JOIN students st ON st.school_id=ra.school_id AND st.id=ra.student_id
-     WHERE r.school_id=? AND r.status='posted' AND r.received_on BETWEEN ? AND ?\${classSql}
-     GROUP BY substr(r.received_on,1,7) ORDER BY month\`).bind(s, from, to, ...classArgs).all();
+     WHERE r.school_id=? AND r.status='posted' AND r.received_on BETWEEN ? AND ?${classSql}
+     GROUP BY substr(r.received_on,1,7) ORDER BY month`).bind(s, from, to, ...classArgs).all();
   const collected = new Map(collectionRows.results.map(x => [x.month, Number(x.amount_minor)]));
   let ledgerJoin = 'LEFT JOIN student_ledgers l ON l.school_id=st.school_id AND l.student_id=st.id';
   const balanceArgs = [];
   if (term) { ledgerJoin += ' AND (l.term_id=? OR (l.term_id IS NULL AND date(l.created_at) BETWEEN ? AND ?))'; balanceArgs.push(term.id,from,to); }
   else if (year) { ledgerJoin += ' AND (l.term_id IN (SELECT id FROM academic_terms WHERE school_id=? AND academic_year_id=?) OR (l.term_id IS NULL AND date(l.created_at) BETWEEN ? AND ?))'; balanceArgs.push(s,year.id,from,to); }
-  let balanceSql = \`SELECT cl.id,cl.name,cl.stream,COALESCE(SUM(l.amount_minor),0) AS balance_minor
+  let balanceSql = `SELECT cl.id,cl.name,cl.stream,COALESCE(SUM(l.amount_minor),0) AS balance_minor
     FROM classes cl LEFT JOIN students st ON st.school_id=cl.school_id AND st.class_id=cl.id AND st.status='active'
-    \${ledgerJoin} WHERE cl.school_id=?\`;
+    ${ledgerJoin} WHERE cl.school_id=?`;
   balanceArgs.push(s);
   if (cls) { balanceSql += ' AND cl.id=?'; balanceArgs.push(cls.id); }
   balanceSql += ' GROUP BY cl.id ORDER BY cl.level_order,cl.name,cl.stream';
   const balances = (await db.prepare(balanceSql).bind(...balanceArgs).all()).results;
   const enrolRows = await db.prepare(
-    \`SELECT substr(COALESCE(st.admitted_on,st.created_at),1,7) AS month,COUNT(*) AS count
-     FROM students st WHERE st.school_id=? AND date(COALESCE(st.admitted_on,st.created_at)) BETWEEN ? AND ?\${classSql}
-     GROUP BY substr(COALESCE(st.admitted_on,st.created_at),1,7) ORDER BY month\`).bind(s,from,to,...classArgs).all();
+    `SELECT substr(COALESCE(st.admitted_on,st.created_at),1,7) AS month,COUNT(*) AS count
+     FROM students st WHERE st.school_id=? AND date(COALESCE(st.admitted_on,st.created_at)) BETWEEN ? AND ?${classSql}
+     GROUP BY substr(COALESCE(st.admitted_on,st.created_at),1,7) ORDER BY month`).bind(s,from,to,...classArgs).all();
   const enrolments = new Map(enrolRows.results.map(x => [x.month,Number(x.count)]));
   return c.json({
     selected:{classId:cls?.id || '',yearId:year?.id || '',termId:term?.id || ''},
