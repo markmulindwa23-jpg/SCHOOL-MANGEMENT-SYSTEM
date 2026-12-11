@@ -1303,3 +1303,27 @@ tbody tr:hover { background: color-mix(in srgb, var(--hover) 68%, transparent); 
 @media (max-width: 420px) {
   .menu-presets { grid-template-columns: 1fr; }
 }
+
+
+/* Selected navigation item: subtle moving sheen and responsive glow. */
+.shell .side nav .nav-ind:not(.off) {
+  background: linear-gradient(112deg,
+    color-mix(in srgb, var(--nav-active) 88%, transparent) 0%,
+    color-mix(in srgb, var(--nav-active) 100%, #fff 8%) 38%,
+    color-mix(in srgb, var(--nav-active) 88%, transparent) 70%);
+  background-size: 220% 100%;
+  animation: navSelectedSheen 3.2s ease-in-out infinite;
+}
+.shell .side nav a[aria-current="page"] {
+  text-shadow: 0 0 14px color-mix(in srgb, var(--brand) 18%, transparent);
+}
+.shell .side nav a[aria-current="page"] .ic {
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--brand) 32%, transparent));
+}
+@keyframes navSelectedSheen {
+  0%, 100% { background-position: 100% 0; box-shadow: 0 0 0 1px color-mix(in srgb, var(--nav-active) 75%, #fff), 0 6px 18px color-mix(in srgb, var(--nav-active) 48%, transparent), 0 0 18px color-mix(in srgb, var(--brand) 22%, transparent); }
+  50% { background-position: 0 0; box-shadow: 0 0 0 1px color-mix(in srgb, var(--nav-active) 88%, #fff), 0 8px 22px color-mix(in srgb, var(--nav-active) 60%, transparent), 0 0 25px color-mix(in srgb, var(--brand) 30%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell .side nav .nav-ind:not(.off) { animation: none !important; }
+}
