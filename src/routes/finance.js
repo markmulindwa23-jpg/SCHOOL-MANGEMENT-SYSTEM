@@ -115,7 +115,8 @@ finance.post('/receipts', need('finance.receipt'), async (c) => {
     if (!ok) return c.json({ error: `Student ${a.studentId} not found` }, 404);
     // Do not silently post a payment larger than the student's current outstanding balance.
     // A student with no ledger yet may still make an advance payment before fees are charged.
-    const balance = await db.prepare('SELECT COALESCE(SUM(amount_minor),0) AS balance FROM student_ledgers WHERE school_id=? AND student_id=?').bind(s, Number(a.studentId)).first();
+    const balance = await db.prepare('SELECT COALESCE(SUM(amount_minor),0) AS balance,COUNT(*) AS entries FROM student_ledgers WHERE school_id=? AND student_id=?').bind(s, Number(a.studentId)).first();
+    if (balance.entries && balance.balance <= 0) return c.json({ error: `Student ${a.studentId} has no outstanding balance to pay` }, 400);
     if (balance.balance > 0 && a.amountMinor > balance.balance) {
       return c.json({ error: `Payment for student ${a.studentId} exceeds the outstanding balance of ${balance.balance}` }, 400);
     }
