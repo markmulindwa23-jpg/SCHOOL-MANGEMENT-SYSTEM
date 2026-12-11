@@ -191,7 +191,10 @@ function playSchoolSplash() {
     document.addEventListener('keydown', onKey);
   });
 }
-const logoImg = (cls) => `<img class="${cls}" src="${esc(state.shown && state.shown.logo ? state.shown.logo : 'assets/scholarlink-logo.svg')}" alt="ScholarLink">`;
+const logoImg = (cls, fallback = true) => {
+  const src = state.shown && state.shown.logo ? state.shown.logo : (fallback ? 'assets/scholarlink-logo.svg' : '');
+  return src ? `<img class="${cls}" src="${esc(src)}" alt="ScholarLink">` : `<span class="${cls} logo-placeholder" aria-label="ScholarLink">SL</span>`;
+};
 
 // Show the splash for `seconds`, and keep it until `ready` settles. A click or key press dismisses it.
 function playSplash(seconds, ready) {
@@ -344,7 +347,7 @@ const loginFormHtml = () => `<div class="login-intro"><span class="login-kicker"
     <label class="check"><input type="checkbox" id="f-remember" name="remember"> <span>Remember me on this device</span></label>
     <button class="btn wide" type="submit">Sign in securely</button><p class="err" id="err" role="alert"></p></form>`;
 const legalLinksHtml = () => '<div class="links legal"><a href="#/privacy">Privacy policy</a><a href="#/terms">Terms and conditions</a></div>';
-const loginLinksHtml = (t, extra) => `<div class="login-links"><div class="login-links-primary">${extra}${t.website ? `<a href="${esc(t.website)}" target="_blank" rel="noopener noreferrer">School website</a>` : ''}</div><div class="login-links-legal">${legalLinksHtml()}</div><p class="install-note">Install this system on your phone, tablet or computer using your browser’s Install or Add to Home Screen option.</p></div>`;
+const loginLinksHtml = (t, extra) => `<div class="login-links"><div class="login-links-primary links">${extra}${t.website ? `<a href="${esc(t.website)}" target="_blank" rel="noopener noreferrer">School website</a>` : ''}</div><div class="login-links-legal">${legalLinksHtml()}</div><p class="install-note">Install this system on your phone, tablet or computer using your browser’s Install or Add to Home Screen option.</p></div>`;
 
 /* ---------- app-style navigation: collapsible groups and a sliding glow ---------- */
 let navPrev = null;
@@ -423,7 +426,7 @@ function shell(inner) {
   const cur = currentPath();
   const links = navHtml(items, cur);
   $('#app').innerHTML = `<div class="shell"><aside class="side">
-    <div class="org">${logoImg('logo')}<div class="t lbl"><b>${esc(shownName(state.shown))}</b><span>${esc(platform ? 'Platform owner' : 'Code ' + (state.school?.school_code || ''))}</span></div></div>
+    <div class="org">${logoImg('logo', false)}<div class="t lbl"><b>${esc(shownName(state.shown))}</b><span>${esc(platform ? 'Platform owner' : 'Code ' + (state.school?.school_code || ''))}</span></div></div>
     <nav aria-label="Main">${links}</nav>
     <div class="me"><button type="button" class="chip" id="menu-open" aria-haspopup="dialog" aria-expanded="false" title="Menu settings and sign out"><span class="avatar">${esc(String(state.me.name || '?').trim().charAt(0).toUpperCase())}</span><span class="lbl"><b>${esc(state.me.name)}</b><small>${esc(platform ? 'Platform owner' : state.me.role)}</small></span></button></div>
   </aside><main id="main" tabindex="-1"><div class="workspace-tools"><span class="workspace-school">${esc(platform ? 'Platform workspace' : (state.school?.name || 'School workspace'))}</span><div class="workspace-actions"><button type="button" class="tool-btn" id="notice-open">${icon('bell')}Notifications<span class="notice-dot" id="notice-dot" hidden></span></button><button type="button" class="tool-btn" id="help-open">${icon('help')}Help centre</button></div></div>${inner}<p class="legal-foot"><a href="#/privacy">Privacy policy</a><a href="#/terms">Terms and conditions</a></p></main><div class="menu-panel" id="menu-panel" role="dialog" aria-label="Menu settings" hidden></div><section class="tool-panel" id="notice-panel" role="dialog" aria-label="Notifications" hidden></section><section class="tool-panel help-panel" id="help-panel" role="dialog" aria-label="Help centre" hidden></section></div>`;
