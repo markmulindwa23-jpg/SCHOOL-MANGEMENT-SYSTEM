@@ -1,0 +1,20 @@
+{
+  "name": "school-platform",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/schema.test.mjs test/api.test.mjs test/ui.test.mjs",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:migrate:local": "wrangler d1 migrations apply school-platform --local",
+    "db:migrate:remote": "wrangler d1 migrations apply school-platform --remote"
+  },
+  "dependencies": {
+    "hono": "^4.13.23"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1",
+    "wrangler": "^4.0.0"
+  }
+}
