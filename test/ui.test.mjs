@@ -263,7 +263,7 @@ test('UI: platform controls public sign-in; school branding appears after login'
   b.set('#f-username', 'grace'); b.set('#f-password', PW); b.$('#f-remember').checked = true; b.submit('#login');
   await b.until(() => b.$('#logout'), 'signed in');
   assert.equal(b.$('#school-splash-name').textContent, 'Hill Primary');
-  assert.equal(b.$('#school-splash-tag').textContent, 'Fees & records');
+  assert.equal(b.$('#school-splash-tag').textContent, 'God cares');
   assert.equal(b.$('#school-splash-link').href, 'https://hill.example.org/');
   assert.equal(b.dom.window.localStorage.getItem('sms.user'), 'grace');
   assert.ok(!JSON.stringify(Object.entries(b.dom.window.localStorage)).includes(PW));
