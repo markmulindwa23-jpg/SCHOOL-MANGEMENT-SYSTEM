@@ -1562,3 +1562,18 @@ tbody tr:hover { background: color-mix(in srgb, var(--hover) 68%, transparent); 
 .fz-player:first-child .fz-playing-card { color: #b52f43; }
 .fz-player:last-child .fz-playing-card { color: #17243a; }
 .fz-card-panel { background: radial-gradient(ellipse at 50% 0%, rgba(29,113,83,.10), transparent 60%), var(--panel); }
+
+
+/* Keep the expanded classic-theme collection usable in the compact account menu. */
+.menu-presets {
+  max-height: 270px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 3px 4px 0;
+  scrollbar-width: thin;
+}
+.menu-preset { min-height: 42px; }
+.menu-preset:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
