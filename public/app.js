@@ -59,7 +59,7 @@ function table(cols, rows, foot) {
 
 /* ---------- appearance (theme) ---------- */
 const DEFAULT_THEME = { name: '', tagline: '', mode: 'light', font: 'system', radius: 'soft', density: 'comfortable',
-  primary: '#14795a', accent: '#d4782c', sidebar: '#101713', splashStyle: 'centered', splashSeconds: 1, splashBg: '#101713', logo: null,
+  primary: '#14795a', accent: '#d4782c', sidebar: '#ffffff', splashStyle: 'centered', splashSeconds: 1, splashBg: '#101713', logo: null,
   motto: '', loginTitle: '', loginHighlight: '', loginText: '', website: '', loginImage: null };
 const FONT_STACKS = {
   system: '"IBM Plex Sans", "Segoe UI", system-ui, -apple-system, Arial, sans-serif',
@@ -69,9 +69,9 @@ const FONT_STACKS = {
 };
 const RADII = { sharp: ['0px', '0px'], soft: ['6px', '10px'], round: ['12px', '18px'] };
 const PRESETS = [
-  { id: 'official', label: 'Official', t: { mode: 'light', primary: '#2457a7', accent: '#2878c7', sidebar: '#142d4e', splashBg: '#142d4e' } },
-  { id: 'official-dark', label: 'Official dark', t: { mode: 'dark', primary: '#2457a7', accent: '#2878c7', sidebar: '#142d4e', splashBg: '#142d4e' } },
-  { id: 'bursar-light', label: 'Bursar light', t: { mode: 'light', primary: '#14795a', accent: '#d4782c', sidebar: '#101713', splashBg: '#101713', radius: 'soft' } },
+  { id: 'official', label: 'Official', t: { mode: 'light', primary: '#14795a', accent: '#d4782c', sidebar: '#ffffff', splashBg: '#101713' } },
+  { id: 'official-dark', label: 'Official dark', t: { mode: 'dark', primary: '#4cc59a', accent: '#f0a35e', sidebar: '#101713', splashBg: '#101713' } },
+  { id: 'bursar-light', label: 'Bursar light', t: { mode: 'light', primary: '#14795a', accent: '#d4782c', sidebar: '#ffffff', splashBg: '#101713', radius: 'soft' } },
   { id: 'bursar', label: 'Bursar dark', t: { mode: 'dark', primary: '#4cc59a', accent: '#f0a35e', sidebar: '#101713', splashBg: '#101713', radius: 'soft' } },
   { id: 'forest', label: 'Forest', t: { mode: 'light', primary: '#1e5b45', accent: '#d6a436', sidebar: '#163f31', splashBg: '#163f31' } },
   { id: 'plum', label: 'Plum', t: { mode: 'light', primary: '#5b2a6e', accent: '#e0a43a', sidebar: '#3f1c4d', splashBg: '#3f1c4d' } },
@@ -117,20 +117,20 @@ function applyTheme(raw) {
   const P = dark
     ? { ink: '#f1f5f9', muted: '#a8b6c9', line: '#2a3a50', panel: '#162338', soft: '#1c2b42', field: '#1c2b42', fieldLine: '#3a4d68', ground: '#0b1220', hover: '#1c2b42', secondary: '#1c2b42',
         ok: '#4fc593', okBg: '#12301f', okLine: '#2f6a47', okInk: '#7fdcb0', danger: '#ef7a7a', badBg: '#3a1c1f', badLine: '#7a3a3e', badInk: '#ff9a9a', warnBg: '#33280f', warnLine: '#6b5420', warnInk: '#f0cf84', infoBg: '#14263f', shadow: '0 1px 2px rgba(0,0,0,.4)' }
-    : { ink: '#1e293b', muted: '#64748b', line: '#e2e8f0', panel: '#ffffff', soft: '#f4f6f9', field: '#ffffff', fieldLine: '#cbd5e1', ground: '#f4f6f9', hover: '#eaf2fc', secondary: '#eaf2fc',
-        ok: '#16845b', okBg: '#e8f5ee', okLine: '#a9d8c2', okInk: '#16845b', danger: '#d64545', badBg: '#fdecec', badLine: '#f0b4b4', badInk: '#b03232', warnBg: '#fff5df', warnLine: '#efcf8f', warnInk: '#8a5a06', infoBg: '#eaf2fc', shadow: '0 1px 2px rgba(20,45,78,.06), 0 1px 1px rgba(20,45,78,.04)' };
+    : { ink: '#14201b', muted: '#5b6862', line: '#dfe4e2', panel: '#ffffff', soft: '#f3f5f4', field: '#ffffff', fieldLine: '#dfe4e2', ground: '#f3f5f4', hover: '#eef3f0', secondary: '#e1f0ea',
+        ok: '#14795a', okBg: '#e1f0ea', okLine: '#b7d9c9', okInk: '#0e5b43', danger: '#c2402f', badBg: '#fbe9e6', badLine: '#edbcb4', badInk: '#9e3024', warnBg: '#fff4e5', warnLine: '#f0d1a8', warnInk: '#8a5a06', infoBg: '#eaf2fc', shadow: '0 1px 2px rgba(20,45,78,.06), 0 1px 1px rgba(20,45,78,.04)' };
   if (!official) { P.hover = mix(P.panel, t.primary, dark ? 0.2 : 0.1); P.secondary = P.hover; }
   // Dark mode with the colours of another palette: dark surfaces tinted from the menu colour.
   if (dark && !navy) { const b = t.sidebar; P.ground = mix(b, '#000000', 0.35); P.panel = mix(b, '#ffffff', 0.035); P.soft = P.field = P.secondary = P.hover = mix(b, '#ffffff', 0.08); P.line = mix(b, '#ffffff', 0.15); P.fieldLine = mix(b, '#ffffff', 0.25); }
   const action = official && dark ? '#4b83d1' : fit(t.primary, P.panel, 3, dark);
   const link = official ? (dark ? '#6a9be0' : '#2457a7') : fit(t.primary, P.panel, 4.5, dark);
-  const side = dark && navy ? '#101c30' : t.sidebar, onSide = inkOn(side);
+  const side = dark ? '#101713' : t.sidebar, onSide = inkOn(side);
   const navActive = official || contrast(t.primary, side) >= 1.6 ? (dark && official ? '#2457a7' : t.primary) : onSide;
   const vars = { '--ink': P.ink, '--muted': P.muted, '--line': P.line, '--panel': P.panel, '--soft': P.soft, '--field': P.field, '--field-line': P.fieldLine, '--ground': P.ground, '--hover': P.hover, '--secondary': P.secondary,
     '--brand': t.primary, '--accent': t.accent, '--action': action, '--action-hover': official && !dark ? '#1d478b' : mix(action, dark ? '#ffffff' : '#000000', dark ? 0.12 : 0.2), '--on-action': inkOn(action), '--link': link,
     '--focus': fit(t.accent, P.ground, 3, dark), '--side': side, '--on-side': onSide,
-    '--side-label': navy ? '#9fb2ca' : mix(onSide, side, 0.4), '--side-icon': navy ? '#b8c7da' : mix(onSide, side, 0.25),
-    '--nav-hover': navy ? (dark ? '#1a3050' : '#203e63') : mix(side, onSide, 0.12), '--nav-active': navActive, '--on-nav-active': inkOn(navActive),
+    '--side-label': dark ? '#8d9d94' : '#6b7a73', '--side-icon': dark ? '#8d9d94' : '#6b7a73',
+    '--nav-hover': dark ? '#1a2420' : '#eef3f0', '--nav-active': dark ? '#1f3b30' : '#e1f0ea', '--on-nav-active': dark ? '#8be0bd' : '#0e5b43',
     '--ok': P.ok, '--ok-solid': '#16845b', '--ok-bg': P.okBg, '--ok-line': P.okLine, '--ok-ink': P.okInk, '--danger': P.danger, '--danger-solid': '#d64545', '--danger-hover': '#b93a3a',
     '--bad-bg': P.badBg, '--bad-line': P.badLine, '--bad-ink': P.badInk, '--warn': '#d99018', '--warn-bg': P.warnBg, '--warn-line': P.warnLine, '--warn-ink': P.warnInk, '--info': '#2878c7', '--info-bg': P.infoBg,
     '--fig-owe': official ? (dark ? '#e8a73a' : '#c27f0a') : fit(t.accent, P.panel, 3, dark), '--disabled': dark ? '#2f3f56' : '#cbd5e1', '--on-disabled': dark ? '#8193aa' : '#64748b', '--shadow': P.shadow,
