@@ -395,3 +395,41 @@ html:hover, .table-wrap:hover, .menu-panel:hover, .dialog:hover, .scrim:hover, .
 .legal-foot { margin-top: 40px; display: flex; gap: 18px; font-size: .85rem; }
 .legal-foot a { color: var(--muted); }
 @media print { .legal-foot { display: none; } }
+
+
+/* ---------- PEERS Bursar visual alignment ---------- */
+/* Keep the existing application structure and controls; bring its surfaces into the
+   restrained green, charcoal and warm-neutral visual language of the Bursar system. */
+:root {
+  --font: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+}
+body { font-family: var(--font); }
+.shell { grid-template-columns: 248px minmax(0, 1fr); }
+.side {
+  background: var(--side);
+  border: 1px solid color-mix(in srgb, var(--on-side) 12%, transparent);
+  border-radius: 8px;
+  box-shadow: none;
+  padding: 16px 10px;
+}
+.side .org { padding-bottom: 16px; }
+.side nav a { border-radius: 8px; }
+.side nav a[aria-current="page"] { font-weight: 600; }
+main { max-width: none; padding: 24px 28px 56px; }
+.panel, .facts div, .table-wrap {
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+.panel { padding: var(--pad); }
+.facts { gap: 12px; }
+.facts div { padding: 16px 18px; }
+th { letter-spacing: .035em; text-transform: uppercase; font-size: .78rem; }
+input, select, textarea { border-radius: 8px; }
+.btn { border-radius: 8px; }
+.btn.wide { border-radius: 8px; }
+.dialog { border-radius: 10px; }
+@media (max-width: 860px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .side { border-radius: 0; }
+  main { padding: 20px 14px 48px; }
+}
