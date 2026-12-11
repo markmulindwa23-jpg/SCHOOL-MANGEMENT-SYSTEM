@@ -443,30 +443,9 @@ function shell(inner) {
   side.addEventListener('transitionend', (ev) => { if (ev.propertyName === 'width') placeNavIndicator(false); });
   requestAnimationFrame(() => placeNavIndicator(false));
 
-  // Auto-hide the navigation on wide screens; move to the far-left edge to reveal it.
-  if (shellRoot && window.matchMedia && window.matchMedia('(min-width: 901px)').matches) {
-    shellRoot.classList.add('side-auto-hidden');
-    let hideTimer = null;
-    const revealSide = () => {
-      if (hideTimer) clearTimeout(hideTimer);
-      shellRoot.classList.remove('side-auto-hidden');
-    };
-    const scheduleHide = () => {
-      if (hideTimer) clearTimeout(hideTimer);
-      hideTimer = setTimeout(() => {
-        if (!side.matches(':hover')) shellRoot.classList.add('side-auto-hidden');
-      }, 650);
-    };
-    shellRoot.addEventListener('pointermove', (ev) => {
-      if (ev.clientX <= 18) revealSide();
-    });
-    side.addEventListener('pointerenter', revealSide);
-    side.addEventListener('pointerleave', scheduleHide);
-    shellRoot.addEventListener('focusin', revealSide);
-    shellRoot.addEventListener('focusout', (ev) => {
-      if (!shellRoot.contains(ev.relatedTarget)) scheduleHide();
-    });
-  }
+  // Keep navigation visible by default. User-controlled position, pinning and
+  // slim-rail behaviour are handled by applyPrefs() and the responsive layout.
+
 }
 async function doLogout() { try { await api('POST', '/auth/logout'); } catch (e) { /* ignore */ } state.me = null; state.csrf = null; state.school = null; location.hash = '#/login'; render(); }
 document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#logout')) doLogout(); });
