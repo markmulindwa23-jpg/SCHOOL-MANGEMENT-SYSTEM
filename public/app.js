@@ -59,10 +59,10 @@ function table(cols, rows, foot) {
 
 /* ---------- appearance (theme) ---------- */
 const DEFAULT_THEME = { name: '', tagline: '', mode: 'light', font: 'system', radius: 'soft', density: 'comfortable',
-  primary: '#2457a7', accent: '#2878c7', sidebar: '#142d4e', splashStyle: 'centered', splashSeconds: 1, splashBg: '#142d4e', logo: null,
+  primary: '#14795a', accent: '#d4782c', sidebar: '#101713', splashStyle: 'centered', splashSeconds: 1, splashBg: '#101713', logo: null,
   motto: '', loginTitle: '', loginHighlight: '', loginText: '', website: '', loginImage: null };
 const FONT_STACKS = {
-  system: '"Segoe UI", "Helvetica Neue", Arial, sans-serif',
+  system: '"IBM Plex Sans", "Segoe UI", system-ui, -apple-system, Arial, sans-serif',
   humanist: 'Optima, Candara, "Gill Sans", "Trebuchet MS", sans-serif',
   serif: '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif',
   rounded: 'ui-rounded, "Nunito", "Varela Round", "Trebuchet MS", sans-serif',
@@ -71,7 +71,8 @@ const RADII = { sharp: ['0px', '0px'], soft: ['6px', '10px'], round: ['12px', '1
 const PRESETS = [
   { id: 'official', label: 'Official', t: { mode: 'light', primary: '#2457a7', accent: '#2878c7', sidebar: '#142d4e', splashBg: '#142d4e' } },
   { id: 'official-dark', label: 'Official dark', t: { mode: 'dark', primary: '#2457a7', accent: '#2878c7', sidebar: '#142d4e', splashBg: '#142d4e' } },
-  { id: 'bursar', label: 'Bursar night', t: { mode: 'dark', primary: '#3fc79a', accent: '#f0875f', sidebar: '#0f1b17', splashBg: '#0f1b17', radius: 'round' } },
+  { id: 'bursar-light', label: 'Bursar light', t: { mode: 'light', primary: '#14795a', accent: '#d4782c', sidebar: '#101713', splashBg: '#101713', radius: 'soft' } },
+  { id: 'bursar', label: 'Bursar dark', t: { mode: 'dark', primary: '#4cc59a', accent: '#f0a35e', sidebar: '#101713', splashBg: '#101713', radius: 'soft' } },
   { id: 'forest', label: 'Forest', t: { mode: 'light', primary: '#1e5b45', accent: '#d6a436', sidebar: '#163f31', splashBg: '#163f31' } },
   { id: 'plum', label: 'Plum', t: { mode: 'light', primary: '#5b2a6e', accent: '#e0a43a', sidebar: '#3f1c4d', splashBg: '#3f1c4d' } },
   { id: 'ocean', label: 'Ocean', t: { mode: 'light', primary: '#0b5d7a', accent: '#f08c3b', sidebar: '#0b3f54', splashBg: '#0b3f54' } },
