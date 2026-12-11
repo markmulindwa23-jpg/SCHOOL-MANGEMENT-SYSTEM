@@ -657,3 +657,23 @@ input, select, textarea { border-radius:8px; }
   .tool-panel { right:14px; top:14px; }
   .cashbook-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+
+.ledger-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:0 0 14px; }
+.ledger-summary > div { min-width:0; padding:14px 16px; border:1px solid var(--line); border-radius:10px; background:var(--panel); }
+.ledger-summary small { display:block; color:var(--muted); margin-bottom:4px; }
+.ledger-summary b { display:block; font-size:1.08rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.theme-preview-layout { display:grid; grid-template-columns:180px minmax(0,1fr); gap:12px; padding:12px; border:1px solid var(--line); border-radius:12px; background:var(--ground); }
+.theme-preview-layout aside { display:flex; flex-direction:column; gap:5px; padding:12px; border:1px solid var(--line); border-radius:9px; background:var(--side); color:var(--on-side); font-size:.83rem; }
+.theme-preview-layout aside b { padding:4px 6px 10px; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.theme-preview-layout aside span { padding:7px 8px; border-radius:7px; color:var(--side-label); }
+.theme-preview-layout aside span.active { background:var(--nav-active); color:var(--on-nav-active); }
+.theme-preview-layout section { min-width:0; padding:14px; border:1px solid var(--line); border-radius:9px; background:var(--panel); }
+.theme-preview-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px; }
+.theme-preview-head b,.theme-preview-head small { display:block; }
+.theme-preview-head small { color:var(--muted); font-size:.8rem; }
+.theme-preview-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-bottom:12px; }
+.theme-preview-cards > div { padding:12px; border:1px solid var(--line); border-radius:8px; background:var(--soft); min-width:0; }
+.theme-preview-cards small,.theme-preview-cards b { display:block; }
+.theme-preview-cards small { color:var(--muted); font-size:.78rem; }
+.theme-preview-cards b { font-size:.95rem; margin-top:4px; overflow-wrap:anywhere; }
+@media(max-width:640px) { .ledger-summary { grid-template-columns:1fr; } .theme-preview-layout { grid-template-columns:1fr; } .theme-preview-layout aside { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); } }
