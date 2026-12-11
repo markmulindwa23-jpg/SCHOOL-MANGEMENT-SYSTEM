@@ -1100,3 +1100,159 @@ input, select, textarea { border-radius:8px; }
 @keyframes school-progress { from { transform:scaleX(0); } to { transform:scaleX(1); } }
 @media(prefers-reduced-motion:reduce) { .school-splash,.school-splash-card { animation:none!important; transition:none!important; } .school-splash-progress span { animation:none!important; } }
 
+
+
+/* ---------------------------------------------------------
+   Responsive polish and smooth system-wide interactions
+   --------------------------------------------------------- */
+:root {
+  --motion-fast: 160ms;
+  --motion-base: 240ms;
+  --motion-slow: 360ms;
+  --ease-ui: cubic-bezier(.2,.8,.2,1);
+  scroll-behavior: smooth;
+}
+body {
+  min-width: 320px;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+button, .btn, a, input, select, textarea, .panel, .facts div,
+.table-wrap, .dialog, .toast, .preset, .modebtn {
+  transition:
+    color var(--motion-fast) ease,
+    background-color var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    box-shadow var(--motion-base) var(--ease-ui),
+    transform var(--motion-base) var(--ease-ui);
+}
+button:not(:disabled), .btn, .preset, .modebtn {
+  -webkit-tap-highlight-color: transparent;
+}
+.btn:not(:disabled):hover, button:not(:disabled):hover {
+  transform: translateY(-1px);
+}
+.btn:not(:disabled):active, button:not(:disabled):active {
+  transform: translateY(0) scale(.985);
+}
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 0;
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 16%, transparent);
+}
+.panel, .facts div, .table-wrap {
+  transition: border-color var(--motion-base) ease, box-shadow var(--motion-base) ease, transform var(--motion-base) var(--ease-ui);
+}
+.panel:hover, .facts div:hover {
+  border-color: color-mix(in srgb, var(--brand) 24%, var(--line));
+}
+tbody tr {
+  transition: background-color var(--motion-fast) ease;
+}
+tbody tr:hover { background: color-mix(in srgb, var(--hover) 68%, transparent); }
+.dialog { animation: ui-dialog-in .24s var(--ease-ui) both; }
+.scrim { animation: ui-scrim-in .18s ease both; }
+.toast { animation: ui-toast-in .24s var(--ease-ui) both; }
+.auth .box, .signin-in { animation: ui-card-in .42s var(--ease-ui) both; }
+@keyframes ui-card-in {
+  from { opacity: 0; transform: translateY(12px) scale(.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes ui-dialog-in {
+  from { opacity: 0; transform: translateY(10px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes ui-scrim-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ui-toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Wide desktop and laptop screens */
+@media (min-width: 1440px) {
+  .shell { grid-template-columns: 300px minmax(0, 1fr); gap: 22px; padding: 18px 22px 18px 18px; }
+  .shell.side-collapsed { grid-template-columns: 88px minmax(0, 1fr); }
+  .shell > main { padding: 30px clamp(28px, 3vw, 48px) 64px; }
+  .panel { padding: clamp(20px, 1.6vw, 28px); }
+  .facts { gap: 18px; }
+}
+@media (min-width: 1800px) {
+  .shell { grid-template-columns: 320px minmax(0, 1fr); }
+  .shell.side-collapsed { grid-template-columns: 90px minmax(0, 1fr); }
+  .shell > main { padding-inline: 48px; }
+}
+@media (min-width: 861px) and (max-width: 1100px) {
+  .shell { grid-template-columns: 248px minmax(0, 1fr); gap: 12px; padding: 12px; }
+  .shell.side-collapsed { grid-template-columns: 76px minmax(0, 1fr); }
+  .shell > main { padding: 20px 18px 48px; }
+  .facts { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .facts div { padding: 15px; }
+}
+
+/* Tablet and phone layouts */
+@media (max-width: 860px) {
+  .shell, .shell.side-collapsed { width: 100%; }
+  .shell > .side { z-index: 20; }
+  .side nav { scrollbar-width: thin; overscroll-behavior-x: contain; }
+  .side nav > a, .side nav .gi a { min-height: 42px; }
+  .shell > main { width: 100%; min-width: 0; }
+  .head { align-items: flex-start; }
+  .facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); }
+  .toolbar > * { flex: 1 1 180px; min-width: 0; }
+}
+@media (max-width: 600px) {
+  :root { font-size: 14px; }
+  .shell > .side { padding-inline: 10px; }
+  .side .org { gap: 8px; }
+  .side .org .logo { max-width: 42px; max-height: 38px; }
+  .side nav { gap: 5px; }
+  .side nav > a, .side nav .gi a { padding: 9px 11px; font-size: .9rem; }
+  .side .me { gap: 8px; padding-inline: 4px; }
+  .shell > main { padding: 18px 12px 40px; }
+  .head { gap: 10px; margin-bottom: 16px; }
+  h1 { font-size: 1.35rem; }
+  .actions { width: 100%; }
+  .actions .btn { flex: 1 1 auto; justify-content: center; text-align: center; }
+  .panel { padding: 14px; margin-bottom: 14px; border-radius: 12px; }
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .facts div { min-width: 0; padding: 12px; }
+  .facts dd { font-size: 1.25rem; overflow-wrap: anywhere; }
+  .grid { grid-template-columns: minmax(0, 1fr); gap: 11px; }
+  .toolbar { align-items: stretch; }
+  .toolbar > * { flex: 1 1 100%; }
+  .table-wrap { max-width: 100%; }
+  th, td { padding: 9px 10px; }
+  .scrim { padding: 3vh 10px; }
+  .dialog, .dialog.wide { width: 100%; padding: 17px; border-radius: 14px; }
+  .dialog .foot { flex-wrap: wrap; }
+  .dialog .foot .btn { flex: 1 1 auto; text-align: center; }
+  .receipt-doc { padding: 14px; }
+  .receipt-doc header { flex-wrap: wrap; }
+  .receipt-doc .meta { grid-template-columns: 1fr; }
+  #toasts { left: 10px; right: 10px; bottom: 10px; }
+  .toast { max-width: none; }
+}
+@media (max-width: 380px) {
+  .facts { grid-template-columns: 1fr; }
+  .side .org .t b { font-size: .92rem; }
+  .side nav > a, .side nav .gi a { padding-inline: 9px; }
+  .signin-in { padding-inline: 16px; }
+}
+
+/* Keep motion comfortable on short landscape screens and for users
+   who request reduced motion in their operating-system settings. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .auth { min-height: 100svh; padding: 12px; }
+  .auth .box { padding: 18px; }
+  .split { min-height: 100svh; }
+  .signin { padding-block: 52px 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}
