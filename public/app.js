@@ -923,6 +923,7 @@ async function appearancePage() {
       ${select('Corners', 'radius', opts([['sharp', 'Square'], ['soft', 'Slightly rounded'], ['round', 'Round']]))}
       ${select('Spacing', 'density', opts([['comfortable', 'Comfortable'], ['compact', 'Compact, more on screen']]))}
     </div><p class="muted">Text colours are chosen automatically so everything stays readable on the colours you pick.</p></div>
+    <div class="panel theme-preview"><h2>Live theme preview</h2><p class="muted">This sample updates as you change the settings above.</p><div class="theme-preview-layout"><aside><b id="theme-preview-name">School workspace</b><span>Overview</span><span class="active">Dashboard</span><span>Students</span><span>Fees and accounts</span></aside><section><div class="theme-preview-head"><div><b>Good morning</b><small>School office dashboard</small></div><span class="tag ok">Active</span></div><div class="theme-preview-cards"><div><small>Collected today</small><b>UGX 850,000</b></div><div><small>Outstanding</small><b>UGX 1,250,000</b></div></div><button type="button" class="btn">Primary action</button> <button type="button" class="btn alt">Secondary</button></section></div></div>
     <p class="err" id="aperr" role="alert"></p>
     <div class="actions"><button class="btn" type="submit" id="apsave">Save appearance</button><button class="btn danger" type="button" id="apreset">Reset to default</button></div></form>`);
   const form = $('#ap');
@@ -935,7 +936,7 @@ async function appearancePage() {
     $('#photoprev').innerHTML = draft.loginImage ? `<img class="logo" src="${esc(draft.loginImage)}" alt="Current sign-in photo">` : '<span class="muted">No photo</span>';
     $('#photoclear').disabled = !draft.loginImage;
   };
-  const preview = () => { applyTheme(draft); const o = $('.side .org b'); if (o) o.textContent = shownName(state.shown); };
+  const preview = () => { applyTheme(draft); const o = $('.side .org b'); if (o) o.textContent = shownName(state.shown); const p = $('#theme-preview-name'); if (p) p.textContent = shownName(draft); };
   sync();
   form.addEventListener('input', (e) => {
     const n = e.target.name; if (!n || !(n in draft)) return;
@@ -1280,18 +1281,21 @@ async function renderNow() {
   }
 }
 async function boot() {
-  // Fetch platform branding first: the opening splash and public login are never school-branded.
-  await loadPublicTheme();
+  // Fetch public branding and the session in parallel to shorten the opening wait.
+  const publicThemeReady = loadPublicTheme();
+  let me = null;
+  try { me = await api('GET', '/auth/me'); } catch (e) { state.me = null; }
+  await publicThemeReady;
+  if (!me) return;
+  state.me = me; state.csrf = me.csrfToken;
   try {
-    const me = await api('GET', '/auth/me');
-    state.me = me; state.csrf = me.csrfToken;
     if (me.type === 'school') {
       state.school = (await api('GET', '/school/profile')).school;
       try { setTheme(await api('GET', '/school/theme'), true, false); } catch (e) { /* keep platform look */ }
     } else {
       try { setTheme(await api('GET', '/platform/theme'), true, true); } catch (e) { /* keep public platform look */ }
     }
-  } catch (e) { state.me = null; }
+  } catch (e) { state.me = null; state.csrf = null; }
 }
 window.addEventListener('hashchange', render);
 window.SchoolApp = { boot, render, state };
