@@ -204,7 +204,7 @@ finance.get('/cashbook/:id', need('finance.read'), async (c) => {
   const cb = await c.env.DB.prepare('SELECT id,name FROM cashbooks WHERE id=? AND school_id=?').bind(id, s).first();
   if (!cb) return c.json({ error: 'Cashbook not found' }, 404);
   const from = c.req.query('from') || '', to = c.req.query('to') || '';
-  const valid = (v) => !v || (/^\\d{4}-\\d{2}-\\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)));
+  const valid = (v) => !v || (/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)));
   if (!valid(from) || !valid(to) || (from && to && from > to)) return c.json({ error: 'Choose a valid date range' }, 400);
   const opening = from ? await c.env.DB.prepare("SELECT COALESCE(SUM(CASE direction WHEN 'in' THEN amount_minor ELSE -amount_minor END),0) AS bal FROM financial_transactions WHERE school_id=? AND cashbook_id=? AND txn_date<?").bind(s, id, from).first() : { bal: 0 };
   const { results } = await c.env.DB.prepare(
