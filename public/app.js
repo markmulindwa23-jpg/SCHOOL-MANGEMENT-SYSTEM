@@ -329,20 +329,22 @@ function markModes() { const cur = effMode(); document.querySelectorAll('.modebt
 function splitHtml(t, formHtml, linksHtml) {
   const head = t.loginTitle || 'Sign in to your account', hl = t.loginHighlight, i = hl ? head.indexOf(hl) : -1;
   const h = i < 0 ? esc(head) : `${esc(head.slice(0, i))}<mark>${esc(hl)}</mark>${esc(head.slice(i + hl.length))}`;
-  return `<div class="split"><section class="hero" data-img="1">${t.loginImage ? `<img src="${esc(t.loginImage)}" alt="">` : `<img src="assets/scholarlink-banner.svg" alt="ScholarLink school management system">`}
-    <div class="hero-in">${t.motto ? `<div class="eyebrow">${esc(t.motto)}</div>` : ''}<h1>${h}</h1><p>${esc(t.loginText || 'Manage fees, receipts and student records in one place.')}</p></div></section>
-    <section class="signin"><div class="modes">${modeButtons()}</div><div class="signin-in">${logoImg('logo')}<div class="school">${esc(shownName(t))}</div><div class="tagline">${esc(t.tagline || 'School management system')}</div>${formHtml}${linksHtml}</div></section></div>`;
+  return `<div class="split"><section class="hero" data-img="${t.loginImage ? 1 : 0}">${t.loginImage ? `<img src="${esc(t.loginImage)}" alt="">` : ''}
+    <div class="hero-in"><div class="eyebrow">${esc(t.motto || 'YOUR SCHOOL, ONE WORKSPACE')}</div><h1>${h}</h1><p>${esc(t.loginText || 'Manage school records, fees and communication in one secure place.')}</p>
+      <div class="hero-points"><span><i>01</i><b>Student records</b><small>Keep every learner organised</small></span><span><i>02</i><b>Fees and receipts</b><small>Track payments clearly</small></span><span><i>03</i><b>School reports</b><small>Find the information you need</small></span></div>
+    </div><div class="hero-foot"><span>SECURE SCHOOL MANAGEMENT</span><span>BUILT FOR EVERY DEVICE</span></div></section>
+    <section class="signin"><div class="modes">${modeButtons()}</div><div class="signin-in"><div class="signin-brand">${logoImg('logo')}<div><div class="school">${esc(shownName(t))}</div><div class="tagline">${esc(t.tagline || 'School management system')}</div></div></div>${formHtml}${linksHtml}</div></section></div>`;
 }
 const ifield = (ic, name, ph, attrs = '', extra = '') => `<div class="ifield"><label class="sr" for="f-${name}">${esc(ph)}</label>${icon(ic)}<input id="f-${name}" name="${name}" placeholder="${esc(ph)}" ${attrs}>${extra}</div>`;
 const eyeBtn = '<button type="button" class="eye" data-eye aria-label="Show or hide the password" aria-pressed="false">' + '</button>';
-const loginFormHtml = () => `<form id="login" novalidate>
+const loginFormHtml = () => `<div class="login-intro"><span class="login-kicker">WELCOME BACK</span><h2>Sign in to continue</h2><p>Enter your school code and account details below.</p></div><form id="login" novalidate>
     ${ifield('school', 'schoolCode', 'School code', 'required autocomplete="organization" autocapitalize="characters"')}
     ${ifield('user', 'username', 'Username', 'required autocomplete="username" autocapitalize="none"')}
     ${ifield('lock', 'password', 'Password', 'type="password" required autocomplete="current-password"', eyeBtn.replace('></button>', `>${icon('eye')}</button>`))}
-    <label class="check"><input type="checkbox" id="f-remember" name="remember"> Remember me on this device</label>
-    <button class="btn wide" type="submit">Login</button><p class="err" id="err" role="alert"></p></form>`;
+    <label class="check"><input type="checkbox" id="f-remember" name="remember"> <span>Remember me on this device</span></label>
+    <button class="btn wide" type="submit">Sign in securely</button><p class="err" id="err" role="alert"></p></form>`;
 const legalLinksHtml = () => '<div class="links legal"><a href="#/privacy">Privacy policy</a><a href="#/terms">Terms and conditions</a></div>';
-const loginLinksHtml = (t, extra) => `<div class="links">${extra}${t.website ? `<a href="${esc(t.website)}" target="_blank" rel="noopener noreferrer">School website</a>` : ''}</div>${legalLinksHtml()}`;
+const loginLinksHtml = (t, extra) => `<div class="login-links"><div class="login-links-primary">${extra}${t.website ? `<a href="${esc(t.website)}" target="_blank" rel="noopener noreferrer">School website</a>` : ''}</div><div class="login-links-legal">${legalLinksHtml()}</div><p class="install-note">Install this system on your phone, tablet or computer using your browser’s Install or Add to Home Screen option.</p></div>`;
 
 /* ---------- app-style navigation: collapsible groups and a sliding glow ---------- */
 let navPrev = null;
@@ -467,7 +469,7 @@ function loginPage() {
       await playSchoolSplash();
       location.hash = '#/';
       if (r.mustChangePassword) { await render(); changePasswordDialog(true); }
-    } catch (err) { $('#err').textContent = err.message; }
+    } catch (err) { $('#err').textContent = !navigator.onLine ? 'You are offline. Connect to the internet to sign in and synchronise school records.' : err.message; }
   });
 }
 function platformLoginPage() {
@@ -1309,6 +1311,33 @@ async function boot() {
 }
 window.addEventListener('hashchange', render);
 window.SchoolApp = { boot, render, state };
+
+// Installable PWA support. Only the public application shell is cached offline.
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault(); installPrompt = event;
+  const btn = document.querySelector('#pwa-install'); if (btn) btn.hidden = false;
+});
+window.addEventListener('appinstalled', () => {
+  installPrompt = null; const btn = document.querySelector('#pwa-install');
+  if (btn) btn.hidden = true; toast('ScholarLink has been installed on this device.');
+});
+document.addEventListener('click', async (event) => {
+  const btn = event.target.closest && event.target.closest('#pwa-install'); if (!btn) return;
+  if (!installPrompt) { toast('Open your browser menu and choose Install app or Add to Home Screen.'); return; }
+  installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; btn.hidden = true;
+});
+function updateConnectionStatus() {
+  const el = document.querySelector('#connection-status'); if (!el) return;
+  el.textContent = navigator.onLine ? 'Online · connected to school records' : 'Offline · app shell available';
+  el.dataset.online = navigator.onLine ? '1' : '0'; el.hidden = false;
+}
+window.addEventListener('online', updateConnectionStatus);
+window.addEventListener('offline', updateConnectionStatus);
+updateConnectionStatus();
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}
 initUi();
 // Start with a neutral platform shell; boot loads the platform owner's published theme
 // before any school-specific theme is applied after authentication.
