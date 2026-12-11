@@ -139,16 +139,55 @@ function applyTheme(raw) {
   for (const k in vars) set(k, vars[k]);
   state.shown = t;
   document.title = shownName(t);
-  fillSplash(t);
   return t;
 }
 function fillSplash(t) {
   const s = $('#splash'); if (!s) return;
   s.dataset.style = t.splashStyle;
+  s.style.setProperty('--splash-bg', t.splashBg);
+  s.style.setProperty('--splash-ink', inkOn(t.splashBg));
+  s.style.setProperty('--splash-accent', fit(t.accent, t.splashBg, 3, lum(t.splashBg) < 0.4));
   $('#splash-name', s).textContent = shownName(t);
   $('#splash-tag', s).textContent = t.tagline;
   const img = $('#splash-logo', s);
   if (t.logo) { img.src = t.logo; img.hidden = false; } else { img.removeAttribute('src'); img.hidden = true; }
+}
+function fillSchoolSplash() {
+  const s = $('#school-splash'); if (!s || state.me?.type !== 'school') return false;
+  const school = state.school || {}, theme = state.shown || cleanTheme(DEFAULT_THEME);
+  const name = school.name || theme.name || 'Your school';
+  s.style.setProperty('--school-splash-bg', theme.splashBg || '#101713');
+  $('#school-splash-name', s).textContent = name;
+  $('#school-splash-tag', s).textContent = theme.motto || theme.tagline || 'Your school workspace';
+  const img = $('#school-splash-logo', s);
+  if (theme.logo) { img.src = theme.logo; img.hidden = false; }
+  else { img.removeAttribute('src'); img.hidden = true; }
+  const initials = name.split(/\\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
+  $('#school-splash-initials', s).textContent = initials || 'S';
+  const link = $('#school-splash-link', s), website = theme.website || '';
+  if (website) { link.href = website; link.hidden = false; } else { link.removeAttribute('href'); link.hidden = true; }
+  return true;
+}
+function playSchoolSplash() {
+  const s = $('#school-splash');
+  if (!fillSchoolSplash() || !s) return Promise.resolve();
+  s.hidden = false; s.classList.remove('out');
+  return new Promise(resolve => {
+    let done = false;
+    const end = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      s.removeEventListener('click', end);
+      document.removeEventListener('keydown', onKey);
+      s.classList.add('out');
+      setTimeout(() => { s.hidden = true; s.classList.remove('out'); resolve(); }, 220);
+    };
+    const onKey = e => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') end(); };
+    const timer = setTimeout(end, 1350);
+    s.addEventListener('click', end);
+    document.addEventListener('keydown', onKey);
+  });
 }
 const logoImg = (cls) => (state.shown && state.shown.logo ? `<img class="${cls}" src="${esc(state.shown.logo)}" alt="">` : '');
 
@@ -169,16 +208,17 @@ function playSplash(seconds, ready) {
   });
 }
 function readCache() { try { const c = JSON.parse(localStorage.getItem('sms.theme') || 'null'); return c && c.theme ? c : null; } catch (e) { return null; } }
-function setTheme(res, remember) {
+function setTheme(res, remember, updateSplash = true) {
   state.theme = cleanTheme(res.theme); state.fallbackName = res.fallbackName || 'School Management System';
   applyTheme(state.theme);
+  if (updateSplash) fillSplash(state.theme);
   if (remember) { try { localStorage.setItem('sms.theme', JSON.stringify({ theme: state.theme, fallbackName: state.fallbackName })); } catch (e) { /* storage unavailable */ } }
 }
-async function loadPublicTheme(code) {
+async function loadPublicTheme() {
   try {
-    const c = code || (() => { try { return localStorage.getItem('sms.code') || ''; } catch (e) { return ''; } })();
-    setTheme(await api('GET', '/public/theme' + (c ? '?schoolCode=' + encodeURIComponent(c) : '')), true);
-  } catch (e) { /* keep whatever look is showing */ }
+    // The public splash and login always use the platform owner's published look.
+    setTheme(await api('GET', '/public/theme'), true, true);
+  } catch (e) { /* keep the neutral fallback look */ }
 }
 if (window.matchMedia) { try { window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (state.theme) applyTheme(state.shown || state.theme); }); } catch (e) { /* old browser */ } }
 
@@ -350,19 +390,21 @@ function splitPage(formHtml, linksHtml) {
 }
 function loginPage() {
   splitPage(loginFormHtml(), loginLinksHtml(state.shown || cleanTheme(DEFAULT_THEME), '<a href="#/forgot">Forgotten password?</a><a href="#/register">Register your school</a><a href="#/platform-login">Platform owner</a>'));
-  const code = $('#f-schoolCode'), user = $('#f-username');
+  const user = $('#f-username');
   try {
     const remembered = localStorage.getItem('sms.code'); if (remembered && !code.value) code.value = remembered;
     const u = localStorage.getItem('sms.user'); if (u) { user.value = u; $('#f-remember').checked = true; }
   } catch (err) { /* storage unavailable */ }
-  code.addEventListener('change', async () => { const c = code.value.trim().toUpperCase(); if (c.length >= 4) { await loadPublicTheme(c); const keep = formData($('#login')); loginPage(); for (const k in keep) { const el = $('#f-' + k); if (el && el.type !== 'checkbox') el.value = keep[k]; } } });
   $('#login').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
       const d = formData(e.target), remember = !!d.remember; delete d.remember;
       const r = await api('POST', '/auth/login', d);
       try { localStorage.setItem('sms.code', String(d.schoolCode).trim().toUpperCase()); if (remember) localStorage.setItem('sms.user', String(d.username).trim()); else localStorage.removeItem('sms.user'); } catch (err) { /* storage unavailable */ }
-      state.csrf = r.csrfToken; await boot(); location.hash = '#/';
+      state.csrf = r.csrfToken;
+      await boot();
+      await playSchoolSplash();
+      location.hash = '#/';
       if (r.mustChangePassword) { await render(); changePasswordDialog(true); }
     } catch (err) { $('#err').textContent = err.message; }
   });
@@ -1172,20 +1214,27 @@ async function renderNow() {
   }
 }
 async function boot() {
+  // Fetch platform branding first: the opening splash and public login are never school-branded.
+  await loadPublicTheme();
   try {
     const me = await api('GET', '/auth/me');
     state.me = me; state.csrf = me.csrfToken;
-    if (me.type === 'school') state.school = (await api('GET', '/school/profile')).school;
-    try { setTheme(await api('GET', me.type === 'school' ? '/school/theme' : '/platform/theme'), true); } catch (e) { /* keep current look */ }
+    if (me.type === 'school') {
+      state.school = (await api('GET', '/school/profile')).school;
+      try { setTheme(await api('GET', '/school/theme'), true, false); } catch (e) { /* keep platform look */ }
+    } else {
+      try { setTheme(await api('GET', '/platform/theme'), true, true); } catch (e) { /* keep public platform look */ }
+    }
   } catch (e) { state.me = null; }
-  if (!state.me) await loadPublicTheme();
 }
 window.addEventListener('hashchange', render);
 window.SchoolApp = { boot, render, state };
 initUi();
-const cached = readCache();
-state.theme = cleanTheme(cached ? cached.theme : DEFAULT_THEME); state.fallbackName = (cached && cached.fallbackName) || 'School Management System';
+// Start with a neutral platform shell; boot loads the platform owner's published theme
+// before any school-specific theme is applied after authentication.
+state.theme = cleanTheme(DEFAULT_THEME); state.fallbackName = 'School Management System';
 applyTheme(state.theme);
+fillSplash(state.theme);
 const ready = boot().then(render);
 playSplash(state.theme.splashSeconds, ready);
 })();
