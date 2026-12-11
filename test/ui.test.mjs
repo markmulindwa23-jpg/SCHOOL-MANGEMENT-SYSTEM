@@ -200,11 +200,11 @@ test('UI: Director restyles the whole system from the Appearance page; others ca
   assert.equal(stored.primary, '#5b2a6e'); assert.equal(stored.name, 'Hill Portal'); assert.equal(stored.splashSeconds, 2);
   assert.equal(b.dom.window.document.title, 'Hill Portal');
 
-  // Staff receive the school's private theme and the post-login splash identifies their school.
+  // Staff receive the school's private theme and current workspace identity.
   const t2 = await signIn('tom');
   assert.equal(t2.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#5b2a6e');
-  assert.equal(t2.$('#school-splash-name').textContent, 'Hill Primary');
-  assert.equal(t2.$('#school-splash-tag').textContent, 'Learning together');
+  assert.equal(t2.$('.workspace-school').textContent, 'Hill Primary');
+  assert.equal(t2.dom.window.document.title, 'Hill Portal');
   // The public sign-in and opening splash stay on the platform owner's branding,
   // even after the visitor enters a valid school code.
   const out = await browser(env, '#/login'); await out.until(() => out.$('#login'), 'login');
