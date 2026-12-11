@@ -108,7 +108,7 @@ function cleanTheme(t) {
     motto: txt(t.motto, 40), loginTitle: txt(t.loginTitle, 80), loginHighlight: txt(t.loginHighlight, 30), loginText: txt(t.loginText, 160), website: safeSite(t.website), loginImage: safePhoto(t.loginImage),
   };
 }
-function applyTheme(raw) {
+function applyTheme(raw, updateSplash = true) {
   const t = cleanTheme(raw), root = document.documentElement, set = (k, v) => root.style.setProperty(k, v);
   const mode = getPrefs().mode || t.mode, dark = mode === 'dark' || (mode === 'auto' && prefersDark());
   const official = t.primary === '#2457a7', navy = t.sidebar === '#142d4e';
@@ -139,6 +139,7 @@ function applyTheme(raw) {
   for (const k in vars) set(k, vars[k]);
   state.shown = t;
   document.title = shownName(t);
+  if (updateSplash) fillSplash(t);
   return t;
 }
 function fillSplash(t) {
@@ -162,7 +163,7 @@ function fillSchoolSplash() {
   const img = $('#school-splash-logo', s);
   if (theme.logo) { img.src = theme.logo; img.hidden = false; }
   else { img.removeAttribute('src'); img.hidden = true; }
-  const initials = name.split(/\\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
   $('#school-splash-initials', s).textContent = initials || 'S';
   const link = $('#school-splash-link', s), website = theme.website || '';
   if (website) { link.href = website; link.hidden = false; } else { link.removeAttribute('href'); link.hidden = true; }
@@ -210,8 +211,7 @@ function playSplash(seconds, ready) {
 function readCache() { try { const c = JSON.parse(localStorage.getItem('sms.theme') || 'null'); return c && c.theme ? c : null; } catch (e) { return null; } }
 function setTheme(res, remember, updateSplash = true) {
   state.theme = cleanTheme(res.theme); state.fallbackName = res.fallbackName || 'School Management System';
-  applyTheme(state.theme);
-  if (updateSplash) fillSplash(state.theme);
+  applyTheme(state.theme, updateSplash);
   if (remember) { try { localStorage.setItem('sms.theme', JSON.stringify({ theme: state.theme, fallbackName: state.fallbackName })); } catch (e) { /* storage unavailable */ } }
 }
 async function loadPublicTheme() {
