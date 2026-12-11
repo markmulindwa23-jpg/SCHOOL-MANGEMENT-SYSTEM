@@ -434,7 +434,7 @@ function shell(inner) {
   requestAnimationFrame(() => placeNavIndicator(false));
 
   // Auto-hide the navigation on wide screens; move to the far-left edge to reveal it.
-  if (shellRoot && window.matchMedia('(min-width: 901px)').matches) {
+  if (shellRoot && window.matchMedia && window.matchMedia('(min-width: 901px)').matches) {
     shellRoot.classList.add('side-auto-hidden');
     let hideTimer = null;
     const revealSide = () => {
@@ -444,7 +444,7 @@ function shell(inner) {
     const scheduleHide = () => {
       if (hideTimer) clearTimeout(hideTimer);
       hideTimer = setTimeout(() => {
-        if (!shellRoot.matches(':hover .side')) shellRoot.classList.add('side-auto-hidden');
+        if (!side.matches(':hover')) shellRoot.classList.add('side-auto-hidden');
       }, 650);
     };
     shellRoot.addEventListener('pointermove', (ev) => {
