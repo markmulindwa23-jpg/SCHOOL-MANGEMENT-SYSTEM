@@ -608,7 +608,7 @@ input, select, textarea { border-radius:8px; }
 .school-splash-mark img { width:100%; height:100%; object-fit:contain; padding:8px; background:#fff; }
 .school-splash-mark img:not([hidden]) + span { display:none; }
 .school-splash-kicker { color:var(--accent,#d4782c); font-size:11px; font-weight:800; letter-spacing:.2em; }
-.school-splash-card h1 { margin:12px 0 8px; color:#fff; font-size:clamp(26px,5vw,38px); line-height:1.12; }
+.school-splash-card .school-splash-title { margin:12px 0 8px; color:#fff; font-size:clamp(26px,5vw,38px); line-height:1.12; }
 .school-splash-card p { margin:0; color:rgba(255,255,255,.72); font-size:15px; }
 .school-splash-card a { display:inline-block; margin-top:20px; color:#fff; font-weight:700; text-decoration:underline; text-underline-offset:4px; }
 .school-splash-card a[hidden] { display:none; }
