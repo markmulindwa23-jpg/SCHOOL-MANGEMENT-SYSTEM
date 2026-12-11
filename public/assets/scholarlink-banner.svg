@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff6543"/><stop offset=".48" stop-color="#d51b77"/><stop offset="1" stop-color="#17b8d1"/></linearGradient><linearGradient id="b" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#19b6d0"/><stop offset=".5" stop-color="#d51b77"/><stop offset="1" stop-color="#ff633e"/></linearGradient></defs>
+<rect width="1600" height="900" fill="#f7fafb"/><path d="M0 0h1600v120Q1300 200 1100 90T650 120 0 50z" fill="#edf3f5"/>
+<g opacity=".24" stroke="#8ca8b6" fill="none" stroke-width="3"><path d="M1120 85h170l65-65m-240 110h260l80 80m-250-30h170l75 75"/><circle cx="1120" cy="85" r="8"/><circle cx="1290" cy="85" r="8"/><circle cx="1370" cy="20" r="8"/></g>
+<g transform="translate(85 95) scale(.48)"><path d="M34 75 120 24l86 51v104l-86 37-86-37z" fill="none" stroke="url(#g)" stroke-width="9"/><path d="m34 75 86 48 86-48M34 75v104l86 37V123m86-48v104l-86 37" fill="none" stroke="url(#g)" stroke-width="7"/><path d="m120 105 76-43-76-42-76 42z" fill="url(#g)"/></g>
+<text x="235" y="185" font-family="Arial,sans-serif" font-size="58" font-weight="700" fill="#152a43">SCHOLARLINK</text>
+<rect x="86" y="255" width="270" height="54" rx="27" fill="#e8edf1"/><text x="112" y="291" font-family="Arial,sans-serif" font-size="28" font-weight="700" fill="#18304c">SCHOLARLINK</text>
+<text x="86" y="425" font-family="Arial,sans-serif" font-size="100" font-weight="800" fill="#f15d49">SCHOOL</text><text x="86" y="535" font-family="Arial,sans-serif" font-size="100" font-weight="800" fill="#cf287a">MANAGEMENT</text><text x="86" y="645" font-family="Arial,sans-serif" font-size="100" font-weight="800" fill="#152a43">SYSTEM</text>
+<text x="90" y="715" font-family="Arial,sans-serif" font-size="39" font-weight="700" fill="#20a7c2">SMART CAMPUS OPERATIONS</text>
+<rect x="86" y="755" width="665" height="52" rx="26" fill="none" stroke="#9cabb6" stroke-width="2"/><text x="110" y="790" font-family="Arial,sans-serif" font-size="23" fill="#25384a">Admissions • Attendance • Grading • Finance • Communication</text>
+<g transform="translate(1020 455) scale(1.6)">
+<path d="M-190-110 0-220 190-110 0 0z" fill="url(#g)"/><path d="M-150-88 0 0 150-88v160L0 160-150 72z" fill="#fff" stroke="url(#g)" stroke-width="14"/><path d="M-150-88 0 0 150-88" fill="none" stroke="url(#g)" stroke-width="13"/>
+<g stroke="url(#g)" stroke-width="13" fill="none" stroke-linecap="round"><path d="M-110 5-45 55 20 5 90 55 145 5M-110 70-45 120 20 70 90 120 145 70"/></g><g fill="#fff" stroke="url(#g)" stroke-width="12"><circle cx="-110" cy="5" r="17"/><circle cx="-45" cy="55" r="17"/><circle cx="20" cy="5" r="17"/><circle cx="90" cy="55" r="17"/><circle cx="145" cy="5" r="17"/><circle cx="-110" cy="70" r="17"/><circle cx="-45" cy="120" r="17"/><circle cx="20" cy="70" r="17"/><circle cx="90" cy="120" r="17"/><circle cx="145" cy="70" r="17"/></g></g>
+</svg>

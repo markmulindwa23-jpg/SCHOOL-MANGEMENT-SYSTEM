@@ -110,9 +110,10 @@ function cleanTheme(t) {
 }
 function applyTheme(raw, updateSplash = true) {
   const t = cleanTheme(raw), root = document.documentElement, set = (k, v) => root.style.setProperty(k, v);
-  const mode = getPrefs().mode || t.mode, dark = mode === 'dark' || (mode === 'auto' && prefersDark());
+  const mode = getPrefs().mode || t.mode, dark = mode === 'dark' || (mode === 'auto' && prefersDark()), glass = mode === 'glass';
   const official = t.primary === '#2457a7', navy = t.sidebar === '#142d4e';
   root.dataset.mode = dark ? 'dark' : 'light';
+  root.dataset.surface = glass ? 'glass' : 'solid';
   // Exact official palette for the default colours; other colours get a derived, readable equivalent.
   const P = dark
     ? { ink: '#f1f5f9', muted: '#a8b6c9', line: '#2a3a50', panel: '#162338', soft: '#1c2b42', field: '#1c2b42', fieldLine: '#3a4d68', ground: '#0b1220', hover: '#1c2b42', secondary: '#1c2b42',
@@ -151,7 +152,7 @@ function fillSplash(t) {
   $('#splash-name', s).textContent = shownName(t);
   $('#splash-tag', s).textContent = t.tagline;
   const img = $('#splash-logo', s);
-  if (t.logo) { img.src = t.logo; img.hidden = false; } else { img.removeAttribute('src'); img.hidden = true; }
+  img.src = t.logo || 'assets/scholarlink-logo.svg'; img.hidden = false;
 }
 function fillSchoolSplash() {
   const s = $('#school-splash'); if (!s || state.me?.type !== 'school') return false;
@@ -190,7 +191,11 @@ function playSchoolSplash() {
     document.addEventListener('keydown', onKey);
   });
 }
-const logoImg = (cls) => (state.shown && state.shown.logo ? `<img class="${cls}" src="${esc(state.shown.logo)}" alt="">` : '');
+
+const logoImg = (cls, fallback = true) => {
+  const src = state.shown && state.shown.logo ? state.shown.logo : (fallback ? 'assets/scholarlink-logo.svg' : '');
+  return src ? `<img class="${cls}" src="${esc(src)}" alt="ScholarLink">` : `<span class="${cls} logo-placeholder" aria-label="ScholarLink">SL</span>`;
+};
 
 // Show the splash for `seconds`, and keep it until `ready` settles. A click or key press dismisses it.
 function playSplash(seconds, ready) {
@@ -222,7 +227,7 @@ async function loadPublicTheme() {
 }
 if (window.matchMedia) { try { window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (state.theme) applyTheme(state.shown || state.theme); }); } catch (e) { /* old browser */ } }
 
-const ICONS = { grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', users: 'M16 20v-1a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v1M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM20 20v-1a3.5 3.5 0 0 0-2.5-3.3M15.5 4.2a3.5 3.5 0 0 1 0 6.6',
+const ICONS = { droplet: 'M12 2.7C9.8 6 6 9.5 6 13.5a6 6 0 0 0 12 0c0-4-3.8-7.5-6-10.8zM9.5 14.5a2.5 2.5 0 0 0 2.5 2.5', grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', users: 'M16 20v-1a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v1M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM20 20v-1a3.5 3.5 0 0 0-2.5-3.3M15.5 4.2a3.5 3.5 0 0 1 0 6.6',
   receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', plus: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 8v8M8 12h8', cash: 'M3 7h18v10H3zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6.5 10v4M17.5 10v4',
   list: 'M5 6h14M5 12h14M5 18h9', book: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11', scale: 'M12 4v16M7 20h10M5 8h14M5 8l-3 7h6zM19 8l-3 7h6z',
   shield: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z', sliders: 'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M6 15v4', palette: 'M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-.7-1.6-.7-2.5.7-1.5 2.2-1.5H18a3 3 0 0 0 3-3 9 9 0 0 0-9-9zM7.5 11.5h.01M10 7.5h.01M15 8h.01',
@@ -244,7 +249,7 @@ function getPrefs() {
     }
   } catch (e) { /* storage unavailable */ }
   let p = {}; try { p = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {}; } catch (e) { p = {}; }
-  return { pos: pick(p.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(p.align, ['start', 'middle', 'end'], 'middle'), pinned: p.pinned !== false, labels: p.labels !== false, mode: pick(p.mode, ['light', 'dark', 'auto'], null) };
+  return { pos: pick(p.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(p.align, ['start', 'middle', 'end'], 'middle'), pinned: p.pinned !== false, labels: p.labels !== false, mode: pick(p.mode, ['light', 'dark', 'glass', 'auto'], null) };
 }
 function setPref(k, v) {
   const p = { ...getPrefs(), [k]: v };
@@ -260,7 +265,7 @@ function applyPrefs() {
 const effMode = () => getPrefs().mode || (state.shown && state.shown.mode) || 'light';
 function modeButtons() {
   const cur = effMode();
-  return [['light', 'sun', 'Light'], ['dark', 'moon', 'Dark'], ['auto', 'auto', 'Follow this device']]
+  return [['light', 'sun', 'Light'], ['dark', 'moon', 'Dark'], ['glass', 'droplet', 'Glass'], ['auto', 'auto', 'Follow this device']]
     .map(([v, ic, l]) => `<button type="button" class="modebtn" data-pref="mode" data-val="${v}" aria-pressed="${cur === v}" aria-label="${l}" title="${l}">${icon(ic)}</button>`).join('');
 }
 function menuPanelHtml() {
@@ -274,7 +279,7 @@ function menuPanelHtml() {
     <h4>Behaviour</h4>
     <label class="sw"><span><b>Keep the menu pinned open</b><small>Off: the menu slims down and opens when you point at it</small></span><input type="checkbox" role="switch" data-pref="pinned" ${p.pinned ? 'checked' : ''}></label>
     <label class="sw"><span><b>Show names beside icons</b><small>Off gives a slimmer menu</small></span><input type="checkbox" role="switch" data-pref="labels" ${p.labels ? 'checked' : ''}></label>
-    <h4>Theme</h4><div class="opts three">${[['light', 'Light', 'sun'], ['dark', 'Dark', 'moon'], ['auto', 'Device', 'auto']].map(([v, l, i]) => opt('mode', v, l, i, cur === v)).join('')}</div>
+    <h4>Theme</h4><div class="opts three">${[['light', 'Light', 'sun'], ['dark', 'Dark', 'moon'], ['glass', 'Glass', 'droplet'], ['auto', 'Device', 'auto']].map(([v, l, i]) => opt('mode', v, l, i, cur === v)).join('')}</div>
     <p class="muted mp-note">These choices are saved on this device only.</p>
     <button class="btn alt" id="logout" type="button">Sign out</button>`;
 }
@@ -329,19 +334,21 @@ function splitHtml(t, formHtml, linksHtml) {
   const head = t.loginTitle || 'Sign in to your account', hl = t.loginHighlight, i = hl ? head.indexOf(hl) : -1;
   const h = i < 0 ? esc(head) : `${esc(head.slice(0, i))}<mark>${esc(hl)}</mark>${esc(head.slice(i + hl.length))}`;
   return `<div class="split"><section class="hero" data-img="${t.loginImage ? 1 : 0}">${t.loginImage ? `<img src="${esc(t.loginImage)}" alt="">` : ''}
-    <div class="hero-in">${t.motto ? `<div class="eyebrow">${esc(t.motto)}</div>` : ''}<h1>${h}</h1><p>${esc(t.loginText || 'Manage fees, receipts and student records in one place.')}</p></div></section>
-    <section class="signin"><div class="modes">${modeButtons()}</div><div class="signin-in">${logoImg('logo')}<div class="school">${esc(shownName(t))}</div><div class="tagline">${esc(t.tagline || 'School management system')}</div>${formHtml}${linksHtml}</div></section></div>`;
+    <div class="hero-in"><div class="eyebrow">${esc(t.motto || 'YOUR SCHOOL, ONE WORKSPACE')}</div><h1>${h}</h1><p>${esc(t.loginText || 'Manage school records, fees and communication in one secure place.')}</p>
+      <div class="hero-points"><span><i>01</i><b>Student records</b><small>Keep every learner organised</small></span><span><i>02</i><b>Fees and receipts</b><small>Track payments clearly</small></span><span><i>03</i><b>School reports</b><small>Find the information you need</small></span></div>
+    </div><div class="hero-foot"><span>SECURE SCHOOL MANAGEMENT</span><span>BUILT FOR EVERY DEVICE</span></div></section>
+    <section class="signin"><div class="modes">${modeButtons()}</div><div class="signin-in"><div class="signin-brand">${logoImg('logo')}<div><div class="school">${esc(shownName(t))}</div><div class="tagline">${esc(t.tagline || 'School management system')}</div></div></div>${formHtml}${linksHtml}</div></section></div>`;
 }
 const ifield = (ic, name, ph, attrs = '', extra = '') => `<div class="ifield"><label class="sr" for="f-${name}">${esc(ph)}</label>${icon(ic)}<input id="f-${name}" name="${name}" placeholder="${esc(ph)}" ${attrs}>${extra}</div>`;
 const eyeBtn = '<button type="button" class="eye" data-eye aria-label="Show or hide the password" aria-pressed="false">' + '</button>';
-const loginFormHtml = () => `<form id="login" novalidate>
+const loginFormHtml = () => `<div class="login-intro"><span class="login-kicker">WELCOME BACK</span><h2>Sign in to continue</h2><p>Enter your school code and account details below.</p></div><form id="login" novalidate>
     ${ifield('school', 'schoolCode', 'School code', 'required autocomplete="organization" autocapitalize="characters"')}
     ${ifield('user', 'username', 'Username', 'required autocomplete="username" autocapitalize="none"')}
     ${ifield('lock', 'password', 'Password', 'type="password" required autocomplete="current-password"', eyeBtn.replace('></button>', `>${icon('eye')}</button>`))}
-    <label class="check"><input type="checkbox" id="f-remember" name="remember"> Remember me on this device</label>
-    <button class="btn wide" type="submit">Login</button><p class="err" id="err" role="alert"></p></form>`;
+    <label class="check"><input type="checkbox" id="f-remember" name="remember"> <span>Remember me on this device</span></label>
+    <button class="btn wide" type="submit">Sign in securely</button><p class="err" id="err" role="alert"></p></form>`;
 const legalLinksHtml = () => '<div class="links legal"><a href="#/privacy">Privacy policy</a><a href="#/terms">Terms and conditions</a></div>';
-const loginLinksHtml = (t, extra) => `<div class="links">${extra}${t.website ? `<a href="${esc(t.website)}" target="_blank" rel="noopener noreferrer">School website</a>` : ''}</div>${legalLinksHtml()}`;
+const loginLinksHtml = (t, extra) => `<div class="login-links"><div class="login-links-primary links">${extra}${t.website ? `<a href="${esc(t.website)}" target="_blank" rel="noopener noreferrer">School website</a>` : ''}</div><div class="login-links-legal">${legalLinksHtml()}</div><p class="install-note">Install this system on your phone, tablet or computer using your browser’s Install or Add to Home Screen option.</p></div>`;
 
 /* ---------- app-style navigation: collapsible groups and a sliding glow ---------- */
 let navPrev = null;
@@ -378,6 +385,19 @@ function settleNavIndicator() { const end = Date.now() + 420; const tick = () =>
 
 function onUiClick(e) {
   const t = e.target; if (!t || !t.closest) return;
+  const sideToggle = t.closest('#side-toggle');
+  if (sideToggle) {
+    const side = document.querySelector('.shell');
+    if (side) {
+      side.classList.toggle('side-collapsed');
+      sideToggle.setAttribute('aria-expanded', String(!side.classList.contains('side-collapsed')));
+      sideToggle.setAttribute('aria-label', side.classList.contains('side-collapsed') ? 'Expand navigation' : 'Collapse navigation');
+      sideToggle.textContent = side.classList.contains('side-collapsed') ? '›' : '‹';
+      try { localStorage.setItem('sms.sidecollapsed', side.classList.contains('side-collapsed') ? '1' : '0'); } catch (err) { /* storage unavailable */ }
+      requestAnimationFrame(() => placeNavIndicator(false));
+    }
+    return;
+  }
   const gh = t.closest('.gh');
   if (gh) {
     const g = gh.parentElement, shut = !g.classList.contains('closed'); g.classList.toggle('closed', shut); gh.setAttribute('aria-expanded', String(!shut));
@@ -419,12 +439,24 @@ function shell(inner) {
   const items = platform ? platformNav() : schoolNav();
   const cur = currentPath();
   const links = navHtml(items, cur);
-  $('#app').innerHTML = `<div class="shell"><aside class="side">
-    <div class="org">${logoImg('logo')}<div class="t lbl"><b>${esc(shownName(state.shown))}</b><span>${esc(platform ? 'Platform owner' : 'Code ' + (state.school?.school_code || ''))}</span></div></div>
+  $('#app').innerHTML = `<div class="shell">
+  <aside class="side" aria-label="System navigation">
+    <div class="org">
+      <div class="org-brand">${logoImg('logo', false)}<div class="t lbl"><b>${esc(shownName(state.shown))}</b><span>${esc(platform ? 'Platform owner' : 'Code ' + (state.school?.school_code || ''))}</span></div></div>
+      <button type="button" class="side-toggle" id="side-toggle" aria-expanded="true" aria-label="Collapse navigation" title="Collapse navigation">‹</button>
+    </div>
     <nav aria-label="Main">${links}</nav>
     <div class="me"><button type="button" class="chip" id="menu-open" aria-haspopup="dialog" aria-expanded="false" title="Menu settings and sign out"><span class="avatar">${esc(String(state.me.name || '?').trim().charAt(0).toUpperCase())}</span><span class="lbl"><b>${esc(state.me.name)}</b><small>${esc(platform ? 'Platform owner' : state.me.role)}</small></span></button></div>
   </aside><main id="main" tabindex="-1"><div class="workspace-tools"><span class="workspace-school">${esc(platform ? 'Platform workspace' : (state.school?.name || 'School workspace'))}</span><div class="workspace-actions"><button type="button" class="tool-btn" id="notice-open">${icon('bell')}Notifications<span class="notice-dot" id="notice-dot" hidden></span></button><button type="button" class="tool-btn" id="help-open">${icon('help')}Help centre</button></div></div>${inner}<p class="legal-foot"><a href="#/privacy">Privacy policy</a><a href="#/terms">Terms and conditions</a></p></main><div class="menu-panel" id="menu-panel" role="dialog" aria-label="Menu settings" hidden></div><section class="tool-panel" id="notice-panel" role="dialog" aria-label="Notifications" hidden></section><section class="tool-panel help-panel" id="help-panel" role="dialog" aria-label="Help centre" hidden></section></div>`;
   applyPrefs(); fillMenuPanel();
+  const shellRoot = $('.shell');
+  let sideWasCollapsed = false;
+  try { sideWasCollapsed = localStorage.getItem('sms.sidecollapsed') === '1'; } catch (e) { /* storage unavailable */ }
+  if (shellRoot && sideWasCollapsed) {
+    shellRoot.classList.add('side-collapsed');
+    const toggle = $('#side-toggle');
+    if (toggle) { toggle.setAttribute('aria-expanded', 'false'); toggle.setAttribute('aria-label', 'Expand navigation'); toggle.textContent = '›'; }
+  }
   placeNavIndicator(true);
   const nav = $('.side nav'), side = $('.side');
   if (window.ResizeObserver) new ResizeObserver(() => placeNavIndicator(false)).observe(nav);
@@ -463,10 +495,11 @@ function loginPage() {
       try { localStorage.setItem('sms.code', String(d.schoolCode).trim().toUpperCase()); if (remember) localStorage.setItem('sms.user', String(d.username).trim()); else localStorage.removeItem('sms.user'); } catch (err) { /* storage unavailable */ }
       state.csrf = r.csrfToken;
       await boot();
+      if (!state.me) throw new Error('Your password was accepted, but the sign-in session could not be confirmed. Please refresh and try again. If this continues, contact the system administrator.');
       await playSchoolSplash();
       location.hash = '#/';
       if (r.mustChangePassword) { await render(); changePasswordDialog(true); }
-    } catch (err) { $('#err').textContent = err.message; }
+    } catch (err) { $('#err').textContent = !navigator.onLine ? 'You are offline. Connect to the internet to sign in and synchronise school records.' : err.message; }
   });
 }
 function platformLoginPage() {
@@ -476,7 +509,7 @@ function platformLoginPage() {
       <button class="btn wide" type="submit">Login</button><p class="err" id="err" role="alert"></p></form>`, '<div class="links"><a href="#/login">Back to school sign in</a></div>');
   $('#plogin').addEventListener('submit', async (e) => {
     e.preventDefault();
-    try { const r = await api('POST', '/auth/platform/login', formData(e.target)); state.csrf = r.csrfToken; await boot(); location.hash = '#/'; }
+    try { const r = await api('POST', '/auth/platform/login', formData(e.target)); state.csrf = r.csrfToken; await boot(); if (!state.me) throw new Error('Your password was accepted, but the sign-in session could not be confirmed. Please refresh and try again.'); location.hash = '#/'; }
     catch (err) { $('#err').textContent = err.message; }
   });
 }
@@ -568,7 +601,8 @@ const LEGAL_PAGES = {
 function legalPage(kind) {
   const p = LEGAL_PAGES[kind];
   document.title = p.title;
-  $('#app').innerHTML = `<div class="auth"><div class="box legal-doc"><p><a href="#/">Back</a></p><h1>${esc(p.title)}</h1>${p.body()}${legalLinksHtml()}</div></div>`;
+  const schoolName = shownName(state.shown || cleanTheme(DEFAULT_THEME));
+  $('#app').innerHTML = `<div class="auth legal-page"><header class="legal-header"><a class="legal-brand" href="#/" aria-label="Back to sign in">${logoImg('logo')}<span><b>${esc(schoolName)}</b><small>School management system</small></span></a><a class="legal-back" href="#/login">Back to sign in</a></header><main class="box legal-doc"><div class="legal-heading"><p class="legal-kicker">SCHOOL INFORMATION</p><h1>${esc(p.title)}</h1><p class="legal-updated">Last updated: ${esc(LEGAL.updated)}</p></div><div class="legal-content">${p.body()}</div><footer class="legal-footer"><p>Questions about this page? Contact the school office or the platform operator.</p>${contactLine()}<div class="legal-footer-links">${legalLinksHtml()}</div><a class="legal-back-bottom" href="#/login">Return to sign in</a></footer></main></div>`;
   window.scrollTo(0, 0);
 }
 
@@ -1290,24 +1324,76 @@ async function renderNow() {
   }
 }
 async function boot() {
-  // Fetch public branding and the session in parallel to shorten the opening wait.
+  // Load branding independently: an optional profile/theme failure must never erase
+  // a valid authenticated session or send a successfully signed-in user back to login.
   const publicThemeReady = loadPublicTheme();
   let me = null;
-  try { me = await api('GET', '/auth/me'); } catch (e) { state.me = null; }
-  await publicThemeReady;
-  if (!me) return;
-  state.me = me; state.csrf = me.csrfToken;
   try {
-    if (me.type === 'school') {
-      state.school = (await api('GET', '/school/profile')).school;
-      try { setTheme(await api('GET', '/school/theme'), true, false); } catch (e) { /* keep platform look */ }
-    } else {
-      try { setTheme(await api('GET', '/platform/theme'), true, true); } catch (e) { /* keep public platform look */ }
+    me = await api('GET', '/auth/me');
+  } catch (e) {
+    state.me = null; state.csrf = null;
+    if (e.status !== 401) console.error('Could not confirm the current session', e);
+  }
+  await publicThemeReady;
+  if (!me) return false;
+
+  state.me = me;
+  state.csrf = me.csrfToken;
+  if (me.type === 'school') {
+    // Keep the workspace usable if the optional school profile or appearance endpoint
+    // is temporarily unavailable. The actual API error is visible instead of being
+    // mistaken for an invalid login.
+    state.school = { currency: 'UGX' };
+    try {
+      const profile = await api('GET', '/school/profile');
+      if (profile && profile.school) state.school = profile.school;
+    } catch (e) {
+      console.error('School profile could not be loaded after sign-in', e);
+      toast('You are signed in, but some school details could not load: ' + e.message, true);
     }
-  } catch (e) { state.me = null; state.csrf = null; }
+    try {
+      setTheme(await api('GET', '/school/theme'), true, false);
+    } catch (e) {
+      console.error('School appearance could not be loaded', e);
+    }
+  } else {
+    try {
+      setTheme(await api('GET', '/platform/theme'), true, true);
+    } catch (e) {
+      console.error('Platform appearance could not be loaded', e);
+    }
+  }
+  return true;
 }
 window.addEventListener('hashchange', render);
 window.SchoolApp = { boot, render, state };
+
+// Installable PWA support. Only the public application shell is cached offline.
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault(); installPrompt = event;
+  const btn = document.querySelector('#pwa-install'); if (btn) btn.hidden = false;
+});
+window.addEventListener('appinstalled', () => {
+  installPrompt = null; const btn = document.querySelector('#pwa-install');
+  if (btn) btn.hidden = true; toast('ScholarLink has been installed on this device.');
+});
+document.addEventListener('click', async (event) => {
+  const btn = event.target.closest && event.target.closest('#pwa-install'); if (!btn) return;
+  if (!installPrompt) { toast('Open your browser menu and choose Install app or Add to Home Screen.'); return; }
+  installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; btn.hidden = true;
+});
+function updateConnectionStatus() {
+  const el = document.querySelector('#connection-status'); if (!el) return;
+  el.textContent = navigator.onLine ? 'Online · connected to school records' : 'Offline · app shell available';
+  el.dataset.online = navigator.onLine ? '1' : '0'; el.hidden = false;
+}
+window.addEventListener('online', updateConnectionStatus);
+window.addEventListener('offline', updateConnectionStatus);
+updateConnectionStatus();
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}
 initUi();
 // Start with a neutral platform shell; boot loads the platform owner's published theme
 // before any school-specific theme is applied after authentication.
