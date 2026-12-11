@@ -154,44 +154,6 @@ function fillSplash(t) {
   const img = $('#splash-logo', s);
   img.src = t.logo || 'assets/scholarlink-logo.svg'; img.hidden = false;
 }
-function fillSchoolSplash() {
-  const s = $('#school-splash'); if (!s || state.me?.type !== 'school') return false;
-  const school = state.school || {}, theme = state.shown || cleanTheme(DEFAULT_THEME);
-  const name = school.name || theme.name || 'Your school';
-  s.style.setProperty('--school-splash-bg', theme.splashBg || '#101713');
-  $('#school-splash-name', s).textContent = name;
-  $('#school-splash-tag', s).textContent = theme.motto || theme.tagline || 'Your school workspace';
-  const img = $('#school-splash-logo', s);
-  if (theme.logo) { img.src = theme.logo; img.hidden = false; }
-  else { img.removeAttribute('src'); img.hidden = true; }
-  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
-  $('#school-splash-initials', s).textContent = initials || 'S';
-  const link = $('#school-splash-link', s), website = theme.website || '';
-  if (website) { link.href = website; link.hidden = false; } else { link.removeAttribute('href'); link.hidden = true; }
-  return true;
-}
-function playSchoolSplash() {
-  const s = $('#school-splash');
-  if (!fillSchoolSplash() || !s) return Promise.resolve();
-  s.hidden = false; s.classList.remove('out');
-  return new Promise(resolve => {
-    let done = false;
-    const end = () => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      s.removeEventListener('click', end);
-      document.removeEventListener('keydown', onKey);
-      s.classList.add('out');
-      setTimeout(() => { s.hidden = true; s.classList.remove('out'); resolve(); }, 220);
-    };
-    const onKey = e => { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') end(); };
-    const timer = setTimeout(end, 1350);
-    s.addEventListener('click', end);
-    document.addEventListener('keydown', onKey);
-  });
-}
-
 const logoImg = (cls, fallback = true) => {
   const src = state.shown && state.shown.logo ? state.shown.logo : (fallback ? 'assets/scholarlink-logo.svg' : '');
   return src ? `<img class="${cls}" src="${esc(src)}" alt="ScholarLink">` : `<span class="${cls} logo-placeholder" aria-label="ScholarLink">SL</span>`;
@@ -496,7 +458,6 @@ function loginPage() {
       state.csrf = r.csrfToken;
       await boot();
       if (!state.me) throw new Error('Your password was accepted, but the sign-in session could not be confirmed. Please refresh and try again. If this continues, contact the system administrator.');
-      await playSchoolSplash();
       location.hash = '#/';
       if (r.mustChangePassword) { await render(); changePasswordDialog(true); }
     } catch (err) { $('#err').textContent = !navigator.onLine ? 'You are offline. Connect to the internet to sign in and synchronise school records.' : err.message; }
