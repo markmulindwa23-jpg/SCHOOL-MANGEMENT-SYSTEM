@@ -47,7 +47,8 @@ publicRoutes.post('/register-school', async (c) => {
   await c.env.DB.prepare("INSERT INTO users (school_id,role_id,username,email,full_name,phone,password_hash) VALUES (?,(SELECT id FROM roles WHERE code='director'),?,?,?,?,?)")
     .bind(sid, dUser, b.email ?? null, dName, b.phone ?? null, await hashPassword(b.directorPassword)).run();
   await audit(c.env.DB, { schoolId: sid, actorType: 'public', action: 'school.register', entity: 'school', entityId: sid, ip: ip(c) });
-  return c.json({ schoolCode: code, status: 'pending', message: 'Application received. You can sign in once it has been approved.' }, 201);
+  const schoolUrl = `${new URL(c.req.url).origin}/?school=${encodeURIComponent(code)}#/login`;
+  return c.json({ schoolCode: code, schoolUrl, status: 'pending', message: 'Application received. You can sign in once it has been approved.' }, 201);
 });
 
 // Public splash and sign-in branding is controlled only by the platform owner.
