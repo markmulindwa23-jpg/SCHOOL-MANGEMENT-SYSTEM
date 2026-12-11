@@ -52,6 +52,30 @@ async function seedAcademics(dir) {
 }
 const admit = (dir, first, classId) => dir.post('/api/school/students', { firstName: first, lastName: 'Okello', classId, gender: 'F' });
 
+
+test('DASHBOARD ANALYTICS: filters real fee allocations, balances and admissions within one school', async () => {
+  const w = await world(), A = await seedAcademics(w.a.dir), B = await seedAcademics(w.b.dir);
+  const student = (await admit(w.a.dir, 'Amina', A.classId)).json.id;
+  await w.a.dir.post('/api/finance/charges', { studentId: student, termId: A.termId, feeItemId: A.feeItemId, amountMinor: 300000 });
+  const receipt = await w.a.dir.post('/api/finance/receipts', { payerName: 'Parent A', method: 'cash', cashbookId: A.cashbookId, allocations: [{ studentId: student, amountMinor: 100000 }] });
+  assert.equal(receipt.status, 201);
+  const dashboard = await w.a.dir.get('/api/finance/reports/dashboard?yearId=1&classId='+A.classId);
+  assert.equal(dashboard.status, 200);
+  assert.ok(dashboard.json.collections.some(x => x.amountMinor === 100000));
+  assert.ok(dashboard.json.balances.some(x => x.amountMinor === 200000));
+  assert.ok(dashboard.json.enrolments.some(x => x.count === 1));
+  assert.equal(dashboard.json.selected.classId, A.classId);
+  assert.equal(dashboard.json.filters.classes.some(x => x.id === B.classId), false);
+  assert.equal((await w.a.dir.get('/api/finance/reports/dashboard?classId='+B.classId)).status, 404);
+  assert.equal((await w.a.dir.get('/api/finance/reports/dashboard?yearId=999999')).status, 404);
+  assert.equal((await w.a.dir.get('/api/finance/reports/dashboard?termId='+A.termId+'&yearId=999999')).status, 404);
+  assert.equal((await w.b.dir.get('/api/finance/reports/dashboard?classId='+A.classId)).status, 404);
+  const noFinance = await w.a.dir.post('/api/school/users', { username: 'teachergraph', fullName: 'Teacher Graph', role: 'teacher', password: PW });
+  assert.equal(noFinance.status, 201);
+  const teacher = client(w.env); await teacher.login(w.a.code, 'teachergraph');
+  assert.equal((await teacher.get('/api/finance/reports/dashboard')).status, 403);
+});
+
 test('unauthenticated, missing CSRF, and wrong-realm requests are rejected', async () => {
   const w = await world();
   assert.equal((await client(w.env).get('/api/school/students')).status, 401);

@@ -80,7 +80,14 @@ test('UI: owner approves a school, director sets up and runs the bursar workflow
   b.click(b.$('#menu-panel [data-pref="pos"][data-val="right"]'));
   assert.equal(b.$('.shell').dataset.pos, 'right', 'right positioning preference applies');
   const pin = b.$('#menu-panel input[data-pref="pinned"]');
-  assert.ok(pin.checked, 'navigation is pinned open by default');
+  assert.equal(pin.checked, false, 'compact navigation is unpinned by default');
+  b.click(pin);
+  assert.equal(b.$('.shell').dataset.pin, '1', 'pinning keeps the navigation open');
+  assert.equal(b.$('.shell').dataset.slim, '1', 'the rail remains compact while labels are hidden');
+  const showLabels = b.$('#menu-panel input[data-pref="labels"]');
+  b.click(showLabels);
+  assert.equal(b.$('.shell').dataset.labels, '1', 'labels can be enabled independently');
+  assert.equal(b.$('.shell').dataset.slim, '0', 'pinned navigation with labels is expanded');
   b.click(pin);
   assert.equal(b.$('.shell').dataset.pin, '0', 'unpinned navigation preference applies');
   assert.equal(b.$('.shell').dataset.slim, '1', 'unpinned navigation uses compact rail');
@@ -300,7 +307,7 @@ test('UI: personal menu panel moves, slims and themes the menu for this device o
   b.set('#f-schoolCode', 'HILL1234'); b.set('#f-username', 'grace'); b.set('#f-password', PW); b.submit('#login');
   await b.until(() => b.$('.shell'), 'shell');
   const shell = b.$('.shell'), panel = b.$('#menu-panel'), ls = () => JSON.parse(b.dom.window.localStorage.getItem('sms.prefs') || '{}');
-  assert.equal(shell.dataset.pos, 'left'); assert.equal(shell.dataset.slim, '0'); assert.equal(panel.hidden, true);
+  assert.equal(shell.dataset.pos, 'left'); assert.equal(shell.dataset.slim, '1'); assert.equal(panel.hidden, true);
   b.click(b.$('#menu-open')); assert.equal(panel.hidden, false); assert.equal(b.$('#menu-open').getAttribute('aria-expanded'), 'true');
   assert.ok(panel.textContent.includes('Grace Namuli'));
   b.click(b.$('[data-pref=pos][data-val=right]')); assert.equal(shell.dataset.pos, 'right'); assert.equal(ls().pos, 'right');

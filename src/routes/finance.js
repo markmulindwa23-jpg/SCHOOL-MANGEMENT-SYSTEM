@@ -342,6 +342,67 @@ finance.get('/reports/balance-sheet', need('finance.read'), async (c) => {
   return c.json({ asOf, assets, liabilities, equity, surplusMinor: surplus, totalAssetsMinor: sum(assets), totalLiabilitiesMinor: sum(liabilities), totalEquityMinor: sum(equity) + surplus,
     balanced: sum(assets) === sum(liabilities) + sum(equity) + surplus });
 });
+
+// Filterable school dashboard analytics. Every query is scoped to the authenticated school.
+finance.get('/reports/dashboard', need('finance.read'), async (c) => {
+  const db = c.env.DB, s = sid(c), q = c.req.query();
+  const validId = (v) => v == null || v === '' || (/^\d+$/.test(v) && Number(v) > 0);
+  if (!validId(q.classId) || !validId(q.yearId) || !validId(q.termId)) return c.json({ error: 'Choose valid dashboard filters' }, 400);
+  let year = null, term = null;
+  if (q.yearId) {
+    year = await db.prepare('SELECT id,name,starts_on,ends_on,is_current FROM academic_years WHERE id=? AND school_id=?').bind(Number(q.yearId), s).first();
+    if (!year) return c.json({ error: 'Academic year not found' }, 404);
+  }
+  if (q.termId) {
+    term = await db.prepare('SELECT id,name,academic_year_id,starts_on,ends_on FROM academic_terms WHERE id=? AND school_id=?').bind(Number(q.termId), s).first();
+    if (!term) return c.json({ error: 'Academic term not found' }, 404);
+    if (year && term.academic_year_id !== year.id) return c.json({ error: 'The selected term does not belong to that academic year' }, 400);
+    if (!year) year = await db.prepare('SELECT id,name,starts_on,ends_on,is_current FROM academic_years WHERE id=? AND school_id=?').bind(term.academic_year_id, s).first();
+  }
+  const cls = q.classId ? await db.prepare('SELECT id,name,stream FROM classes WHERE id=? AND school_id=?').bind(Number(q.classId), s).first() : null;
+  if (q.classId && !cls) return c.json({ error: 'Class not found' }, 404);
+  const from = term?.starts_on || year?.starts_on || new Date(Date.now() - 15552000000).toISOString().slice(0,10);
+  const to = term?.ends_on || year?.ends_on || new Date().toISOString().slice(0,10);
+  const firstMonth = from.slice(0,7), lastMonth = to.slice(0,7), months = [];
+  let cursor = new Date(firstMonth + '-01T00:00:00Z'), end = new Date(lastMonth + '-01T00:00:00Z');
+  while (cursor <= end && months.length < 24) { months.push(cursor.toISOString().slice(0,7)); cursor.setUTCMonth(cursor.getUTCMonth()+1); }
+  const classes = (await db.prepare('SELECT id,name,stream FROM classes WHERE school_id=? ORDER BY level_order,name,stream').bind(s).all()).results;
+  const years = (await db.prepare('SELECT id,name,starts_on,ends_on,is_current FROM academic_years WHERE school_id=? ORDER BY starts_on DESC').bind(s).all()).results;
+  const terms = (await db.prepare('SELECT id,name,academic_year_id,starts_on,ends_on FROM academic_terms WHERE school_id=? ORDER BY starts_on DESC').bind(s).all()).results;
+  const classSql = cls ? ' AND st.class_id=?' : '', classArgs = cls ? [cls.id] : [];
+  const collectionRows = await db.prepare(
+    `SELECT substr(r.received_on,1,7) AS month,COALESCE(SUM(ra.amount_minor),0) AS amount_minor
+     FROM receipts r JOIN receipt_allocations ra ON ra.school_id=r.school_id AND ra.receipt_id=r.id
+     JOIN students st ON st.school_id=ra.school_id AND st.id=ra.student_id
+     WHERE r.school_id=? AND r.status='posted' AND r.received_on BETWEEN ? AND ?${classSql}
+     GROUP BY substr(r.received_on,1,7) ORDER BY month`).bind(s, from, to, ...classArgs).all();
+  const collected = new Map(collectionRows.results.map(x => [x.month, Number(x.amount_minor)]));
+  let ledgerJoin = 'LEFT JOIN student_ledgers l ON l.school_id=st.school_id AND l.student_id=st.id';
+  const balanceArgs = [];
+  if (term) { ledgerJoin += ' AND (l.term_id=? OR (l.term_id IS NULL AND date(l.created_at) BETWEEN ? AND ?))'; balanceArgs.push(term.id,from,to); }
+  else if (year) { ledgerJoin += ' AND (l.term_id IN (SELECT id FROM academic_terms WHERE school_id=? AND academic_year_id=?) OR (l.term_id IS NULL AND date(l.created_at) BETWEEN ? AND ?))'; balanceArgs.push(s,year.id,from,to); }
+  let balanceSql = `SELECT cl.id,cl.name,cl.stream,COALESCE(SUM(l.amount_minor),0) AS balance_minor
+    FROM classes cl LEFT JOIN students st ON st.school_id=cl.school_id AND st.class_id=cl.id AND st.status='active'
+    ${ledgerJoin} WHERE cl.school_id=?`;
+  balanceArgs.push(s);
+  if (cls) { balanceSql += ' AND cl.id=?'; balanceArgs.push(cls.id); }
+  balanceSql += ' GROUP BY cl.id ORDER BY cl.level_order,cl.name,cl.stream';
+  const balances = (await db.prepare(balanceSql).bind(...balanceArgs).all()).results;
+  const enrolRows = await db.prepare(
+    `SELECT substr(COALESCE(st.admitted_on,st.created_at),1,7) AS month,COUNT(*) AS count
+     FROM students st WHERE st.school_id=? AND date(COALESCE(st.admitted_on,st.created_at)) BETWEEN ? AND ?${classSql}
+     GROUP BY substr(COALESCE(st.admitted_on,st.created_at),1,7) ORDER BY month`).bind(s,from,to,...classArgs).all();
+  const enrolments = new Map(enrolRows.results.map(x => [x.month,Number(x.count)]));
+  return c.json({
+    selected:{classId:cls?.id || '',yearId:year?.id || '',termId:term?.id || ''},
+    filters:{classes,years,terms},
+    range:{from,to},
+    collections:months.map(month=>({month,amountMinor:collected.get(month)||0})),
+    balances:balances.map(x=>({label:x.name+(x.stream?' '+x.stream:''),amountMinor:Number(x.balance_minor)||0})),
+    enrolments:months.map(month=>({month,count:enrolments.get(month)||0}))
+  });
+});
+
 finance.get('/reports/monthly', need('finance.read'), async (c) => {
   const n = Math.min(24, Math.max(1, Number(c.req.query('months')) || 6)), months = [];
   const d = new Date(); d.setUTCDate(1);

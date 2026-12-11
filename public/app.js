@@ -657,7 +657,8 @@ function dashHead() {
   return `<div class="head dash-head"><div><div class="eyebrow">School office</div><h1>${esc(hello)}, ${esc(String(state.me.name || '').split(' ')[0])}</h1><p>${esc(state.school?.name || '')}</p></div><div class="date muted">${esc(new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date()))}</div></div>${acts ? `<div class="actions dash-actions">${acts}</div>` : ''}`;
 }
 async function dashboard() {
-  let facts = '', recent = '', setup = '', chart = '';
+  let facts = '', recent = '', setup = '', chart = '', analytics = '';
+  const q = query();
   const [classes, terms] = await Promise.all([
     can('students.read') ? api('GET', '/school/classes').catch(() => ({ classes: [{}] })) : { classes: [{}] },
     can('academics.read') ? api('GET', '/school/academic/terms').catch(() => ({ terms: [{}] })) : { terms: [{}] },
@@ -665,21 +666,52 @@ async function dashboard() {
   const todo = [];
   if (!classes.classes.length) todo.push('Add your classes under School setup.');
   if (!terms.terms.length) todo.push('Add the academic year and its terms under School setup.');
-  if (todo.length && can('school.manage')) setup = `<div class="notice"><b>Finish setting up your school</b><ul>${todo.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>`;
+  if (todo.length && can('school.manage')) setup = `<div class="notice"><b>Finish setting up your school</b><ul>${todo.map((t) => '<li>'+esc(t)+'</li>').join('')}</ul></div>`;
   if (can('finance.read')) {
     const s = await api('GET', '/finance/summary');
     facts = `<dl class="facts"><div><dt>Collected today</dt><dd class="good">${money(s.collectedTodayMinor)}</dd></div><div><dt>Collected in the last 30 days</dt><dd class="good">${money(s.collected30dMinor)}</dd></div>
       <div><dt>Outstanding fees</dt><dd class="owe">${money(s.outstandingMinor)}</dd></div><div><dt>Students with a balance</dt><dd>${s.studentsOwing}</dd></div></dl>`;
+    try {
+      const params = new URLSearchParams();
+      for (const k of ['classId','yearId','termId']) if (q.get(k)) params.set(k,q.get(k));
+      const d = await api('GET','/finance/reports/dashboard'+(params.toString()?'?'+params:''));
+      const opt = (items, value, label) => items.map(x=>'<option value="'+esc(x[value])+'">'+esc(label(x))+'</option>').join('');
+      const months = d.collections, maxCollection = Math.max(1,...months.map(x=>x.amountMinor));
+      const maxBalance = Math.max(1,...d.balances.map(x=>x.amountMinor));
+      const maxEnrol = Math.max(1,...d.enrolments.map(x=>x.count));
+      const bars = (items,max,key,format) => items.map(x=>'<div class="mcol"><div class="bars"><i class="bar graph-bar" data-h="'+Math.round(Number(x[key])/max*100)+'" title="'+esc(format(x))+'"></i></div><span>'+esc(x.month.slice(5))+'</span><small>'+esc(x.month.slice(0,4))+'</small></div>').join('');
+      const balanceBars = d.balances.map(x=>'<div class="dash-rank"><div><span>'+esc(x.label)+'</span><b>'+esc(money(x.amountMinor))+'</b></div><div class="dash-track"><i style="width:'+Math.round(x.amountMinor/maxBalance*100)+'%"></i></div></div>').join('');
+      analytics = '<section class="panel dashboard-analytics"><div class="section-head"><div><h2>School performance insights</h2><p class="muted">Live summaries from your school records.</p></div><span class="tag">Updated from records</span></div>'+
+        '<form class="toolbar graph-filters" id="graph-filter">'+
+        '<div class="field"><label for="graph-year">Academic year</label><select id="graph-year" name="yearId"><option value="">All available years</option>'+opt(d.filters.years,'id',x=>x.name)+'</select></div>'+
+        '<div class="field"><label for="graph-term">Term</label><select id="graph-term" name="termId"><option value="">All terms in year</option>'+opt(d.filters.terms,'id',x=>x.name+' · '+(d.filters.years.find(y=>y.id===x.academic_year_id)?.name||''))+'</select></div>'+
+        '<div class="field"><label for="graph-class">Class</label><select id="graph-class" name="classId"><option value="">All classes</option>'+opt(d.filters.classes,'id',x=>x.name+(x.stream?' '+x.stream:''))+'</select></div>'+
+        '<div class="graph-filter-actions"><button class="btn" type="submit">Apply filters</button><a class="btn alt" href="#/">Reset</a></div></form>'+
+        '<p class="muted graph-range">Showing '+esc(d.range.from)+' to '+esc(d.range.to)+(d.selected.termId?' · Selected term':d.selected.yearId?' · Selected academic year':' · Recent six months')+'</p>'+
+        '<div class="graph-grid">'+
+        '<article class="graph-card"><h3>Fee collection trend</h3><p class="muted">Allocated payments received, by month.</p>'+(months.some(x=>x.amountMinor)?'<div class="chartbars graph-chart" role="img" aria-label="Fee collection by month">'+bars(months,maxCollection,'amountMinor',x=>money(x.amountMinor))+'</div>':empty('No fee collections in this period','Posted receipt allocations will appear here.'))+'</article>'+
+        '<article class="graph-card"><h3>Outstanding balances by class</h3><p class="muted">Active learners’ balances, grouped by class.</p>'+(d.balances.some(x=>x.amountMinor>0)?'<div class="dash-ranks">'+balanceBars+'</div>':empty('No outstanding balances','Class balances will appear here when fees are charged.'))+'</article>'+
+        '<article class="graph-card"><h3>Student enrolment trend</h3><p class="muted">New admissions, by month.</p>'+(d.enrolments.some(x=>x.count)?'<div class="chartbars graph-chart" role="img" aria-label="Student enrolments by month">'+bars(d.enrolments,maxEnrol,'count',x=>x.count+' admissions')+'</div>':empty('No admissions in this period','New student admissions will appear here.'))+'</article></div></section>';
+    } catch (e) { analytics = '<section class="panel"><h2>School performance insights</h2><p class="err">'+esc(e.message)+'</p></section>'; }
     try { chart = monthlyPanel((await api('GET', '/finance/reports/monthly?months=6')).months); } catch (e) { chart = ''; }
-    recent = `<section class="panel dashboard-recent"><div class="section-head"><h2>Latest receipts</h2><a href="#/receipts">View all</a></div>` + (s.recent.length ? table([{ h: 'Receipt' }, { h: 'Received from' }, { h: 'Date' }, { h: 'Amount', r: 1 }, { h: 'Status' }],
-      s.recent.map((r) => `<tr><td><a href="#/receipts" data-receipt="${esc(r.receipt_no)}">${esc(r.receipt_no)}</a></td><td>${esc(r.payer_name)}</td><td>${esc(r.received_on)}</td><td class="r">${money(r.total_minor)}</td><td>${statusTag(r.status)}</td></tr>`))
-      : empty('No receipts yet', can('finance.receipt') ? 'Issue the first receipt from New receipt.' : 'Receipts will appear here once the bursar issues them.')) + `</section>`;
-  } else facts = `<div class="panel"><p>Welcome, ${esc(state.me.name)}. Use the menu to open your work.</p></div>`;
-  shell(dashHead() + setup + facts + (chart || recent ? `<div class="dashboard-grid">${chart}${recent}</div>` : ''));
+    recent = '<section class="panel dashboard-recent"><div class="section-head"><h2>Latest receipts</h2><a href="#/receipts">View all</a></div>' + (s.recent.length ? table([{ h: 'Receipt' }, { h: 'Received from' }, { h: 'Date' }, { h: 'Amount', r: 1 }, { h: 'Status' }],
+      s.recent.map((r) => '<tr><td><a href="#/receipts" data-receipt="'+esc(r.receipt_no)+'">'+esc(r.receipt_no)+'</a></td><td>'+esc(r.payer_name)+'</td><td>'+esc(r.received_on)+'</td><td class="r">'+money(r.total_minor)+'</td><td>'+statusTag(r.status)+'</td></tr>'))
+      : empty('No receipts yet', can('finance.receipt') ? 'Issue the first receipt from New receipt.' : 'Receipts will appear here once the bursar issues them.')) + '</section>';
+  } else facts = '<div class="panel"><p>Welcome, '+esc(state.me.name)+'. Use the menu to open your work.</p></div>';
+  shell(dashHead() + setup + facts + analytics + (chart || recent ? '<div class="dashboard-grid">'+chart+recent+'</div>' : ''));
   document.querySelectorAll('.bar[data-h]').forEach((b) => b.style.setProperty('height', Math.max(Number(b.dataset.h), b.dataset.h === '0' ? 0 : 3) + '%'));
   document.querySelectorAll('[data-receipt]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); receiptDialog(a.dataset.receipt); }));
+  const filter = $('#graph-filter');
+  if (filter) {
+    $('#graph-year').value = q.get('yearId') || d.selected.yearId || '';
+    $('#graph-term').value = q.get('termId') || '';
+    $('#graph-class').value = q.get('classId') || '';
+    $('#graph-year').addEventListener('change', () => { const y=$('#graph-year').value; $('#graph-term').value=''; Array.from($('#graph-term').options).forEach(o=>{ if(!o.value){o.hidden=false;return;} const t=dummyTerms.get(o.value); o.hidden=!!(y&&t&&String(t.academic_year_id)!==String(y)); }); });
+    const dummyTerms = new Map(d.filters.terms.map(t=>[String(t.id),t]));
+    // Hide terms that do not belong to the selected academic year.
+    filter.addEventListener('submit', e => { e.preventDefault(); const p=new URLSearchParams(new FormData(filter)); const clean=new URLSearchParams(); for(const k of ['yearId','termId','classId']) if(p.get(k)) clean.set(k,p.get(k)); location.hash='#/'+(clean.toString()?'?'+clean.toString():''); });
+  }
 }
-
 function studentQuery(q) {
   const p = new URLSearchParams();
   if (q.get('q')) p.set('q', q.get('q'));
