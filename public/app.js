@@ -347,6 +347,18 @@ function settleNavIndicator() { const end = Date.now() + 420; const tick = () =>
 
 function onUiClick(e) {
   const t = e.target; if (!t || !t.closest) return;
+  const sideToggle = t.closest('#side-toggle');
+  if (sideToggle) {
+    const side = document.querySelector('.shell');
+    if (side) {
+      side.classList.toggle('side-collapsed');
+      sideToggle.setAttribute('aria-expanded', String(!side.classList.contains('side-collapsed')));
+      sideToggle.setAttribute('aria-label', side.classList.contains('side-collapsed') ? 'Expand navigation' : 'Collapse navigation');
+      try { localStorage.setItem('sms.sidecollapsed', side.classList.contains('side-collapsed') ? '1' : '0'); } catch (err) { /* storage unavailable */ }
+      requestAnimationFrame(() => placeNavIndicator(false));
+    }
+    return;
+  }
   const gh = t.closest('.gh');
   if (gh) {
     const g = gh.parentElement, shut = !g.classList.contains('closed'); g.classList.toggle('closed', shut); gh.setAttribute('aria-expanded', String(!shut));
@@ -388,12 +400,24 @@ function shell(inner) {
   const items = platform ? platformNav() : schoolNav();
   const cur = currentPath();
   const links = navHtml(items, cur);
-  $('#app').innerHTML = `<div class="shell"><aside class="side">
-    <div class="org">${logoImg('logo', false)}<div class="t lbl"><b>${esc(shownName(state.shown))}</b><span>${esc(platform ? 'Platform owner' : 'Code ' + (state.school?.school_code || ''))}</span></div></div>
+  $('#app').innerHTML = `<div class="shell">
+  <aside class="side" aria-label="System navigation">
+    <div class="org">
+      <div class="org-brand">${logoImg('logo', false)}<div class="t lbl"><b>${esc(shownName(state.shown))}</b><span>${esc(platform ? 'Platform owner' : 'Code ' + (state.school?.school_code || ''))}</span></div></div>
+      <button type="button" class="side-toggle" id="side-toggle" aria-expanded="true" aria-label="Collapse navigation" title="Collapse navigation">‹</button>
+    </div>
     <nav aria-label="Main">${links}</nav>
     <div class="me"><button type="button" class="chip" id="menu-open" aria-haspopup="dialog" aria-expanded="false" title="Menu settings and sign out"><span class="avatar">${esc(String(state.me.name || '?').trim().charAt(0).toUpperCase())}</span><span class="lbl"><b>${esc(state.me.name)}</b><small>${esc(platform ? 'Platform owner' : state.me.role)}</small></span></button></div>
   </aside><main id="main" tabindex="-1"><div class="workspace-tools"><span class="workspace-school">${esc(platform ? 'Platform workspace' : (state.school?.name || 'School workspace'))}</span><div class="workspace-actions"><button type="button" class="tool-btn" id="notice-open">${icon('bell')}Notifications<span class="notice-dot" id="notice-dot" hidden></span></button><button type="button" class="tool-btn" id="help-open">${icon('help')}Help centre</button></div></div>${inner}<p class="legal-foot"><a href="#/privacy">Privacy policy</a><a href="#/terms">Terms and conditions</a></p></main><div class="menu-panel" id="menu-panel" role="dialog" aria-label="Menu settings" hidden></div><section class="tool-panel" id="notice-panel" role="dialog" aria-label="Notifications" hidden></section><section class="tool-panel help-panel" id="help-panel" role="dialog" aria-label="Help centre" hidden></section></div>`;
   applyPrefs(); fillMenuPanel();
+  const shellRoot = $('.shell');
+  let sideWasCollapsed = false;
+  try { sideWasCollapsed = localStorage.getItem('sms.sidecollapsed') === '1'; } catch (e) { /* storage unavailable */ }
+  if (shellRoot && sideWasCollapsed) {
+    shellRoot.classList.add('side-collapsed');
+    const toggle = $('#side-toggle');
+    if (toggle) { toggle.setAttribute('aria-expanded', 'false'); toggle.setAttribute('aria-label', 'Expand navigation'); }
+  }
   placeNavIndicator(true);
   const nav = $('.side nav'), side = $('.side');
   if (window.ResizeObserver) new ResizeObserver(() => placeNavIndicator(false)).observe(nav);
