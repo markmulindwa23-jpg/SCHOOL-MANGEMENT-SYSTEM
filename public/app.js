@@ -703,7 +703,7 @@ async function dashboard() {
   document.querySelectorAll('[data-receipt]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); receiptDialog(a.dataset.receipt); }));
   const filter = $('#graph-filter');
   if (filter) {
-    $('#graph-year').value = q.get('yearId') || '';
+    $('#graph-year').value = q.get('yearId') || d.selected.yearId || '';
     $('#graph-term').value = q.get('termId') || '';
     $('#graph-class').value = q.get('classId') || '';
     $('#graph-year').addEventListener('change', () => { const y=$('#graph-year').value; $('#graph-term').value=''; Array.from($('#graph-term').options).forEach(o=>{ if(!o.value){o.hidden=false;return;} const t=dummyTerms.get(o.value); o.hidden=!!(y&&t&&String(t.academic_year_id)!==String(y)); }); });
