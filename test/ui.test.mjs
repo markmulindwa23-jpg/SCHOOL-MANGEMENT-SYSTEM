@@ -173,7 +173,8 @@ test('UI: Director restyles the whole system from the Appearance page; others ca
   await b.until(() => b.$$('.side nav a').some((a) => a.textContent === 'Appearance'), 'appearance link');
   await b.go('#/appearance'); await b.until(() => b.$('#ap'), 'appearance form');
 
-  // A preset restyles the page immediately, before saving
+  // All classic palettes are available and restyle the page immediately.
+  assert.equal(b.$$('[data-preset]').length, 17);
   b.click(b.$('[data-preset=forest]'));
   assert.equal(root().style.getPropertyValue('--brand'), '#1e5b45');
   assert.equal(root().style.getPropertyValue('--side'), '#163f31');
@@ -199,11 +200,11 @@ test('UI: Director restyles the whole system from the Appearance page; others ca
   assert.equal(stored.primary, '#5b2a6e'); assert.equal(stored.name, 'Hill Portal'); assert.equal(stored.splashSeconds, 2);
   assert.equal(b.dom.window.document.title, 'Hill Portal');
 
-  // Staff receive the school's private theme and the post-login splash identifies their school.
+  // Staff receive the school's private theme and current workspace identity.
   const t2 = await signIn('tom');
   assert.equal(t2.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#5b2a6e');
-  assert.equal(t2.$('#school-splash-name').textContent, 'Hill Primary');
-  assert.equal(t2.$('#school-splash-tag').textContent, 'Learning together');
+  assert.equal(t2.$('.workspace-school').textContent, 'Hill Primary');
+  assert.equal(t2.dom.window.document.title, 'Hill Portal');
   // The public sign-in and opening splash stay on the platform owner's branding,
   // even after the visitor enters a valid school code.
   const out = await browser(env, '#/login'); await out.until(() => out.$('#login'), 'login');
@@ -262,9 +263,10 @@ test('UI: platform controls public sign-in; school branding appears after login'
   // remember me keeps the username (never the password)
   b.set('#f-username', 'grace'); b.set('#f-password', PW); b.$('#f-remember').checked = true; b.submit('#login');
   await b.until(() => b.$('#logout'), 'signed in');
-  assert.equal(b.$('#school-splash-name').textContent, 'Hill Primary');
-  assert.equal(b.$('#school-splash-tag').textContent, 'God cares');
-  assert.equal(b.$('#school-splash-link').href, 'https://hill.example.org/');
+  // The current shell displays school identity in its workspace header; the old
+  // school-splash-* elements were removed when the post-login splash was retired.
+  assert.equal(b.$('.workspace-school').textContent, 'Hill Primary');
+  assert.equal(b.dom.window.document.title, 'Hill Primary School');
   assert.equal(b.dom.window.localStorage.getItem('sms.user'), 'grace');
   assert.ok(!JSON.stringify(Object.entries(b.dom.window.localStorage)).includes(PW));
 });
