@@ -1009,3 +1009,92 @@ input, select, textarea { border-radius:8px; }
   .shell .side nav a:hover, .shell .side nav a:hover .ic,
   .shell .side .chip:hover, .shell .side .chip:hover .avatar { transform: none; }
 }
+
+
+/* Dedicated navigation rail and user-controlled workspace layout. */
+.shell {
+  grid-template-columns: 286px minmax(0, 1fr);
+  gap: 18px;
+  padding: 14px 18px 14px 14px;
+  align-items: start;
+  background: var(--ground);
+  transition: grid-template-columns .28s cubic-bezier(.2,.8,.2,1), gap .28s ease;
+}
+.shell > .side {
+  width: auto;
+  min-width: 0;
+  height: calc(100vh - 28px);
+  margin: 0;
+  top: 14px;
+  border-radius: 18px;
+  padding: 14px 10px;
+  background: var(--side);
+  border: 1px solid color-mix(in srgb, var(--on-side) 12%, transparent);
+}
+.shell > main {
+  width: 100%;
+  max-width: none;
+  min-height: calc(100vh - 28px);
+  margin: 0;
+  padding: 22px clamp(16px, 2.2vw, 32px) 56px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.side .org { min-height: 68px; padding: 4px 8px 16px; gap: 8px; }
+.side .org-brand { display:flex; align-items:center; gap:10px; min-width:0; flex:1; }
+.side .org-brand .t { min-width:0; }
+.side .org-brand .t b { overflow-wrap:anywhere; }
+.side-toggle {
+  display:grid; place-items:center; flex:0 0 30px; width:30px; height:30px;
+  border:1px solid color-mix(in srgb,var(--on-side) 20%,transparent);
+  border-radius:9px; background:color-mix(in srgb,var(--on-side) 7%,transparent);
+  color:var(--on-side); font:600 22px/1 var(--font); cursor:pointer;
+  transition:background .2s ease, transform .2s ease, border-color .2s ease;
+}
+.side-toggle:hover { background:color-mix(in srgb,var(--on-side) 15%,transparent); border-color:color-mix(in srgb,var(--on-side) 38%,transparent); transform:scale(1.05); }
+.side nav { padding:12px 2px; gap:4px; }
+.side nav > a,.side nav .gi a { min-height:44px; padding:10px 12px; }
+.side nav .gh { min-height:36px; padding:8px 12px; border-radius:9px; }
+.shell.side-collapsed { grid-template-columns:84px minmax(0,1fr); }
+.shell.side-collapsed > .side { padding-inline:8px; }
+.shell.side-collapsed .org { justify-content:center; padding-inline:0; }
+.shell.side-collapsed .org-brand { flex:0 0 auto; justify-content:center; }
+.shell.side-collapsed .org-brand .logo { max-width:42px; max-height:42px; }
+.shell.side-collapsed .org-brand .t,
+.shell.side-collapsed .side nav .lbl,
+.shell.side-collapsed .side nav .gh .lbl,
+.shell.side-collapsed .side .me .lbl { display:none; }
+.shell.side-collapsed .side-toggle { flex-basis:28px; width:28px; }
+.shell.side-collapsed .side nav > a,
+.shell.side-collapsed .side nav .gi a { justify-content:center; padding-inline:8px; }
+.shell.side-collapsed .side nav .gh { justify-content:center; padding-inline:4px; font-size:0; }
+.shell.side-collapsed .side nav .gh .ic { margin:0; }
+.shell.side-collapsed .side .me { padding-inline:0; }
+.shell.side-collapsed .side .chip { justify-content:center; padding-inline:0; }
+.shell.side-collapsed .side nav a { position:relative; }
+.shell.side-collapsed .side nav a[title]:hover::before,
+.shell.side-collapsed .side nav a[title]:focus-visible::before {
+  content:attr(title); position:absolute; z-index:30; left:calc(100% + 12px); top:50%;
+  transform:translateY(-50%); white-space:nowrap; padding:7px 10px;
+  color:var(--ink); background:var(--panel); border:1px solid var(--line);
+  border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,.12); font-size:12px;
+}
+@media (max-width: 860px) {
+  .shell,.shell.side-collapsed { display:grid; grid-template-columns:minmax(0,1fr); gap:0; padding:0; }
+  .shell > .side { width:auto; height:auto; min-height:0; margin:0; padding:10px 12px 0; border-radius:0 0 16px 16px; position:relative; top:auto; }
+  .side .org { min-height:52px; padding:2px 4px 10px; }
+  .side-toggle { margin-left:auto; }
+  .side nav { flex-direction:row; overflow-x:auto; padding:8px 2px 10px; }
+  .side nav h4,.side nav .gh { display:none; }
+  .side nav > a,.side nav .gi a { flex:0 0 auto; white-space:nowrap; }
+  .shell.side-collapsed .side nav .lbl { display:inline; }
+  .shell.side-collapsed .org-brand .t { display:block; }
+  .shell.side-collapsed .side nav > a,.shell.side-collapsed .side nav .gi a { justify-content:flex-start; padding-inline:12px; }
+  .shell.side-collapsed .side .chip { justify-content:flex-start; }
+  .shell > main { min-height:calc(100vh - 70px); border:0; border-radius:0; padding:20px 14px 48px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .shell,.shell > .side,.side-toggle { transition:none!important; }
+}
