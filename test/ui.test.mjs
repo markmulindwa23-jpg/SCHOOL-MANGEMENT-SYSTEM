@@ -68,6 +68,23 @@ test('UI: owner approves a school, director sets up and runs the bursar workflow
   b.set('#f-password', PW); b.submit('#login');
   await b.until(() => b.text().includes('Finish setting up your school'), 'dashboard with setup notice');
 
+  // Navigation stays visible and respects the user's position/pinning choices.
+  assert.ok(b.$('.shell > .side'), 'navigation sidebar is rendered');
+  assert.equal(b.$('.shell').classList.contains('side-auto-hidden'), false, 'navigation is not forcibly auto-hidden');
+  assert.equal(b.$('.shell').dataset.pos, 'left', 'navigation starts on the left');
+  b.click(b.$('#menu-open'));
+  await b.until(() => !b.$('#menu-panel').hidden, 'navigation settings panel');
+  b.click(b.$('#menu-panel [data-pref="pos"][data-val="right"]'));
+  assert.equal(b.$('.shell').dataset.pos, 'right', 'right positioning preference applies');
+  const pin = b.$('#menu-panel input[data-pref="pinned"]');
+  assert.ok(pin.checked, 'navigation is pinned open by default');
+  b.click(pin);
+  assert.equal(b.$('.shell').dataset.pin, '0', 'unpinned navigation preference applies');
+  assert.equal(b.$('.shell').dataset.slim, '1', 'unpinned navigation uses compact rail');
+  b.click(b.$('#menu-panel [data-pref="pos"][data-val="left"]'));
+  b.click(b.$('#menu-panel input[data-pref="pinned"]'));
+  b.click(b.$('#menu-open'));
+
   // Setup: class, year, term
   await b.go('#/setup'); await b.until(() => b.$('#cf2'), 'setup');
   b.set('#cf2 [name=name]', 'P1'); b.submit('#cf2');
