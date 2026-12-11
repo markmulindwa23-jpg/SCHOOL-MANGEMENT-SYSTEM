@@ -1728,3 +1728,44 @@ tbody tr:hover { background: color-mix(in srgb, var(--hover) 68%, transparent); 
 @media(max-width:900px) { .graph-filters { grid-template-columns:repeat(2,minmax(0,1fr)); } .graph-filter-actions { grid-column:1/-1; } }
 @media(max-width:600px) { .graph-grid { grid-template-columns:1fr; } .graph-filters { grid-template-columns:1fr; } .graph-filter-actions { grid-column:auto; } }
 @media(prefers-reduced-motion:reduce) { .dash-track i { transition:none; } }
+
+
+/* Final navigation sizing refinement: keep the rail genuinely narrow. */
+@media (min-width: 861px) {
+  .shell[data-slim="1"] {
+    --rail: 54px;
+    --full: 196px;
+  }
+  .shell[data-slim="1"] .side {
+    min-width: 0;
+  }
+  .shell[data-slim="1"] .side .org {
+    min-height: 46px;
+    padding: 2px 2px 8px;
+  }
+  .shell[data-slim="1"] .side .org-brand .logo,
+  .shell[data-slim="1"] .side .org-brand img {
+    width: 30px;
+    height: 30px;
+    max-width: 30px;
+    max-height: 30px;
+  }
+  .shell[data-slim="1"] .side nav > a,
+  .shell[data-slim="1"] .side nav .gi a {
+    min-height: 35px;
+    padding: 7px 6px;
+    gap: 7px;
+  }
+  .shell[data-slim="1"] .side nav .ic {
+    width: 16px;
+    height: 16px;
+  }
+  .shell[data-slim="1"] .side .me {
+    padding-inline: 2px;
+  }
+}
+@media (max-width: 860px) {
+  .shell > .side {
+    max-width: min(82vw, 280px);
+  }
+}
