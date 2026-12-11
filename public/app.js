@@ -469,6 +469,7 @@ function loginPage() {
       try { localStorage.setItem('sms.code', String(d.schoolCode).trim().toUpperCase()); if (remember) localStorage.setItem('sms.user', String(d.username).trim()); else localStorage.removeItem('sms.user'); } catch (err) { /* storage unavailable */ }
       state.csrf = r.csrfToken;
       await boot();
+      if (!state.me) throw new Error('Your password was accepted, but the sign-in session could not be confirmed. Please refresh and try again. If this continues, contact the system administrator.');
       await playSchoolSplash();
       location.hash = '#/';
       if (r.mustChangePassword) { await render(); changePasswordDialog(true); }
@@ -482,7 +483,7 @@ function platformLoginPage() {
       <button class="btn wide" type="submit">Login</button><p class="err" id="err" role="alert"></p></form>`, '<div class="links"><a href="#/login">Back to school sign in</a></div>');
   $('#plogin').addEventListener('submit', async (e) => {
     e.preventDefault();
-    try { const r = await api('POST', '/auth/platform/login', formData(e.target)); state.csrf = r.csrfToken; await boot(); location.hash = '#/'; }
+    try { const r = await api('POST', '/auth/platform/login', formData(e.target)); state.csrf = r.csrfToken; await boot(); if (!state.me) throw new Error('Your password was accepted, but the sign-in session could not be confirmed. Please refresh and try again.'); location.hash = '#/'; }
     catch (err) { $('#err').textContent = err.message; }
   });
 }
@@ -1297,21 +1298,46 @@ async function renderNow() {
   }
 }
 async function boot() {
-  // Fetch public branding and the session in parallel to shorten the opening wait.
+  // Load branding independently: an optional profile/theme failure must never erase
+  // a valid authenticated session or send a successfully signed-in user back to login.
   const publicThemeReady = loadPublicTheme();
   let me = null;
-  try { me = await api('GET', '/auth/me'); } catch (e) { state.me = null; }
-  await publicThemeReady;
-  if (!me) return;
-  state.me = me; state.csrf = me.csrfToken;
   try {
-    if (me.type === 'school') {
-      state.school = (await api('GET', '/school/profile')).school;
-      try { setTheme(await api('GET', '/school/theme'), true, false); } catch (e) { /* keep platform look */ }
-    } else {
-      try { setTheme(await api('GET', '/platform/theme'), true, true); } catch (e) { /* keep public platform look */ }
+    me = await api('GET', '/auth/me');
+  } catch (e) {
+    state.me = null; state.csrf = null;
+    if (e.status !== 401) console.error('Could not confirm the current session', e);
+  }
+  await publicThemeReady;
+  if (!me) return false;
+
+  state.me = me;
+  state.csrf = me.csrfToken;
+  if (me.type === 'school') {
+    // Keep the workspace usable if the optional school profile or appearance endpoint
+    // is temporarily unavailable. The actual API error is visible instead of being
+    // mistaken for an invalid login.
+    state.school = { currency: 'UGX' };
+    try {
+      const profile = await api('GET', '/school/profile');
+      if (profile && profile.school) state.school = profile.school;
+    } catch (e) {
+      console.error('School profile could not be loaded after sign-in', e);
+      toast('You are signed in, but some school details could not load: ' + e.message, true);
     }
-  } catch (e) { state.me = null; state.csrf = null; }
+    try {
+      setTheme(await api('GET', '/school/theme'), true, false);
+    } catch (e) {
+      console.error('School appearance could not be loaded', e);
+    }
+  } else {
+    try {
+      setTheme(await api('GET', '/platform/theme'), true, true);
+    } catch (e) {
+      console.error('Platform appearance could not be loaded', e);
+    }
+  }
+  return true;
 }
 window.addEventListener('hashchange', render);
 window.SchoolApp = { boot, render, state };
