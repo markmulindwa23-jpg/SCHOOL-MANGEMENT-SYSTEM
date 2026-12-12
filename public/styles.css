@@ -2643,3 +2643,21 @@ body.route-loading .route-progress { opacity:1; animation:route-progress 1.15s e
     animation:none !important; transition:none !important; scroll-behavior:auto !important;
   }
 }
+
+
+/* Immediate, lightweight feedback while actions and API requests are processing. */
+.route-progress { opacity:0; transform:scaleX(0); transition:opacity .1s ease; }
+body.route-loading .route-progress,
+body.api-loading .route-progress {
+  opacity:1;
+  animation:school-request-progress 1.05s ease-in-out infinite;
+}
+@keyframes school-request-progress {
+  0% { transform:scaleX(.06); opacity:.55; }
+  65% { transform:scaleX(.78); opacity:1; }
+  100% { transform:scaleX(.96); opacity:.8; }
+}
+#app[aria-busy="true"] { cursor:progress; }
+@media(prefers-reduced-motion:reduce) {
+  body.route-loading .route-progress, body.api-loading .route-progress { animation:none; transform:scaleX(.65); }
+}
