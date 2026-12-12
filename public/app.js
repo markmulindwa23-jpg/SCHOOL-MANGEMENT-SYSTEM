@@ -114,7 +114,8 @@ function cleanTheme(t) {
     radius: pick(t.radius, Object.keys(RADII), d.radius), density: pick(t.density, ['compact', 'comfortable'], d.density),
     primary: col(t.primary, d.primary), accent: col(t.accent, d.accent), sidebar: col(t.sidebar, d.sidebar),
     splashStyle: pick(t.splashStyle, ['centered', 'corner', 'bar'], d.splashStyle),
-    splashSeconds: pick(Number(t.splashSeconds), [0, 1, 2, 3, 5], d.splashSeconds), splashBg: col(t.splashBg, d.splashBg), logo: safeLogo(t.logo),\n    loadingTitle: txt(t.loadingTitle, 80), loadingText: txt(t.loadingText, 160), loadingBg: col(t.loadingBg, '#101713'), loadingAccent: col(t.loadingAccent, '#4cc59a'),
+    splashSeconds: pick(Number(t.splashSeconds), [0, 1, 2, 3, 5], d.splashSeconds), splashBg: col(t.splashBg, d.splashBg), logo: safeLogo(t.logo),
+    loadingTitle: txt(t.loadingTitle, 80), loadingText: txt(t.loadingText, 160), loadingBg: col(t.loadingBg, '#101713'), loadingAccent: col(t.loadingAccent, '#4cc59a'),
     motto: txt(t.motto, 40), loginTitle: txt(t.loginTitle, 80), loginHighlight: txt(t.loginHighlight, 30), loginText: txt(t.loginText, 160), website: safeSite(t.website), loginImage: safePhoto(t.loginImage),
   };
 }
@@ -196,7 +197,8 @@ function showSystemLoader(raw) {
   if (logo) { logo.src = t.logo || 'assets/scholarlink-logo.svg'; logo.hidden = false; }
   el.hidden = false; document.body.classList.add('system-loading');
 }
-function hideSystemLoader() { const el = $('#system-loader'); if (el) el.hidden = true; document.body.classList.remove('system-loading'); }\nfunction readCache() { try { const c = JSON.parse(localStorage.getItem('sms.theme') || 'null'); return c && c.theme ? c : null; } catch (e) { return null; } }
+function hideSystemLoader() { const el = $('#system-loader'); if (el) el.hidden = true; document.body.classList.remove('system-loading'); }
+function readCache() { try { const c = JSON.parse(localStorage.getItem('sms.theme') || 'null'); return c && c.theme ? c : null; } catch (e) { return null; } }
 function setTheme(res, remember, updateSplash = true) {
   state.theme = cleanTheme(res.theme); state.fallbackName = res.fallbackName || 'School Management System';
   applyTheme(state.theme, updateSplash);
@@ -1130,7 +1132,8 @@ async function appearancePage() {
     o.querySelector('.pv-close').addEventListener('click', () => o.remove());
     document.body.appendChild(o);
   });
-  $('#splashprev').addEventListener('click', () => { fillSplash(draft); playSplash(draft.splashSeconds || 2); });\n  $('#loadingprev').addEventListener('click', () => { showSystemLoader(draft); window.setTimeout(hideSystemLoader, 2200); });
+  $('#splashprev').addEventListener('click', () => { fillSplash(draft); playSplash(draft.splashSeconds || 2); });
+  $('#loadingprev').addEventListener('click', () => { showSystemLoader(draft); window.setTimeout(hideSystemLoader, 2200); });
   form.addEventListener('submit', async (e) => {
     e.preventDefault(); const saveBtn = $('#apsave'), errBox = $('#aperr'); saveBtn.disabled = true;
     try { setTheme(await api('PUT', base, draft), true); toast('Appearance saved'); render(); }
