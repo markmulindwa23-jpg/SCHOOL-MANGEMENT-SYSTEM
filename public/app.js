@@ -1548,8 +1548,6 @@ state.theme = cleanTheme(DEFAULT_THEME); state.fallbackName = 'School Management
 applyTheme(state.theme);
 fillSplash(state.theme);
 const ready = boot().then(render);
-// The splash plays once per browser session; later loads (a refresh, or the page reloading after sign-in) go straight in.
-let splashSecs = state.theme.splashSeconds;
-try { if (sessionStorage.getItem('sms.splash-seen') === '1') splashSecs = 0; else sessionStorage.setItem('sms.splash-seen', '1'); } catch (e) { /* storage unavailable */ }
-playSplash(splashSecs, ready);
+// The automatic opening splash is disabled; retain the signed-in school welcome dashboard.
+
 })();
