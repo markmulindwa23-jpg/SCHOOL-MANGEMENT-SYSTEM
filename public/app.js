@@ -1547,7 +1547,13 @@ initUi();
 state.theme = cleanTheme(DEFAULT_THEME); state.fallbackName = 'School Management System';
 applyTheme(state.theme);
 fillSplash(state.theme);
-const ready = boot().then(render);
+// Render the public login immediately; network-dependent session and theme checks
+// must not leave the page blank while the API is responding.
+render();
+boot().then(render).catch((error) => {
+  console.error('Application startup could not complete', error);
+  render();
+});
 // The automatic opening splash is disabled; retain the signed-in school welcome dashboard.
 
 })();
