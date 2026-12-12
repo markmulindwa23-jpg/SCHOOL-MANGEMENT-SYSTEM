@@ -135,15 +135,20 @@ function applyTheme(raw, updateSplash = true) {
   if (!official) { P.hover = mix(P.panel, t.primary, dark ? 0.2 : 0.1); P.secondary = P.hover; }
   // Dark mode with the colours of another palette: dark surfaces tinted from the menu colour.
   if (dark && !navy) { const b = t.sidebar; P.ground = mix(b, '#000000', 0.35); P.panel = mix(b, '#ffffff', 0.035); P.soft = P.field = P.secondary = P.hover = mix(b, '#ffffff', 0.08); P.line = mix(b, '#ffffff', 0.15); P.fieldLine = mix(b, '#ffffff', 0.25); }
-  const action = official && dark ? '#4b83d1' : fit(t.primary, P.panel, 3, dark);
-  const link = official ? (dark ? '#6a9be0' : '#2457a7') : fit(t.primary, P.panel, 4.5, dark);
-  const side = dark ? '#101713' : t.sidebar, onSide = inkOn(side);
-  const navActive = official || contrast(t.primary, side) >= 1.6 ? (dark && official ? '#2457a7' : t.primary) : onSide;
+  const action = fit(t.primary, P.panel, 4.5, dark);
+  const link = fit(t.primary, P.panel, 4.5, dark);
+  const side = dark ? (lum(t.sidebar) < 0.28 ? t.sidebar : mix(t.sidebar, '#101713', 0.78)) : t.sidebar;
+  const onSide = inkOn(side), sideIsDark = lum(side) < 0.35;
+  const sideMuted = fit(mix(onSide, side, 0.28), side, 4.5, sideIsDark);
+  const sideIcon = fit(mix(onSide, side, 0.12), side, 3.2, sideIsDark);
+  const navHover = mix(side, t.primary, sideIsDark ? 0.22 : 0.09);
+  const navActive = mix(side, t.primary, sideIsDark ? 0.42 : 0.18);
+  const onNavActive = fit(onSide, navActive, 4.5, sideIsDark);
   const vars = { '--ink': P.ink, '--muted': P.muted, '--line': P.line, '--panel': P.panel, '--soft': P.soft, '--field': P.field, '--field-line': P.fieldLine, '--ground': P.ground, '--hover': P.hover, '--secondary': P.secondary,
-    '--brand': t.primary, '--accent': t.accent, '--action': action, '--action-hover': official && !dark ? '#1d478b' : mix(action, dark ? '#ffffff' : '#000000', dark ? 0.12 : 0.2), '--on-action': inkOn(action), '--link': link,
+    '--brand': t.primary, '--accent': t.accent, '--action': action, '--action-hover': mix(action, dark ? '#ffffff' : '#000000', dark ? 0.12 : 0.2), '--on-action': inkOn(action), '--link': link,
     '--focus': fit(t.accent, P.ground, 3, dark), '--side': side, '--on-side': onSide,
-    '--side-label': dark ? '#8d9d94' : '#6b7a73', '--side-icon': dark ? '#8d9d94' : '#6b7a73',
-    '--nav-hover': dark ? '#1a2420' : '#eef3f0', '--nav-active': dark ? '#1f3b30' : '#e1f0ea', '--on-nav-active': dark ? '#8be0bd' : '#0e5b43',
+    '--side-label': sideMuted, '--side-icon': sideIcon,
+    '--nav-hover': navHover, '--nav-active': navActive, '--on-nav-active': onNavActive,
     '--ok': P.ok, '--ok-solid': '#16845b', '--ok-bg': P.okBg, '--ok-line': P.okLine, '--ok-ink': P.okInk, '--danger': P.danger, '--danger-solid': '#d64545', '--danger-hover': '#b93a3a',
     '--bad-bg': P.badBg, '--bad-line': P.badLine, '--bad-ink': P.badInk, '--warn': '#d99018', '--warn-bg': P.warnBg, '--warn-line': P.warnLine, '--warn-ink': P.warnInk, '--info': '#2878c7', '--info-bg': P.infoBg,
     '--fig-owe': official ? (dark ? '#e8a73a' : '#c27f0a') : fit(t.accent, P.panel, 3, dark), '--disabled': dark ? '#2f3f56' : '#cbd5e1', '--on-disabled': dark ? '#8193aa' : '#64748b', '--shadow': P.shadow,
@@ -234,7 +239,7 @@ function getPrefs() {
     }
   } catch (e) { /* storage unavailable */ }
   let p = {}; try { p = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {}; } catch (e) { p = {}; }
-  return { pos: pick(p.pos, ['left', 'right'], 'left'), align: pick(p.align, ['start', 'middle', 'end'], 'middle'), pinned: p.pinned !== false, labels: p.labels !== false, mode: pick(p.mode, ['light', 'dark', 'glass', 'auto'], null), preset: PRESETS.some((x) => x.id === p.preset) ? p.preset : '' };
+  return { pos: pick(p.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(p.align, ['start', 'middle', 'end'], 'middle'), pinned: p.pinned !== false, labels: p.labels !== false, mode: pick(p.mode, ['light', 'dark', 'glass', 'auto'], null), preset: PRESETS.some((x) => x.id === p.preset) ? p.preset : '' };
 }
 function setPref(k, v) {
   const p = { ...getPrefs(), [k]: v };
@@ -260,8 +265,8 @@ function menuPanelHtml() {
   const ends = bar ? ['Left', 'Middle', 'Right'] : ['Top', 'Middle', 'Bottom'];
   const me = state.me || {}, role = me.type === 'platform' ? 'Platform owner' : me.role || '';
   return `<div class="mp-head"><span class="avatar">${esc(String(me.name || '?').trim().charAt(0).toUpperCase())}</span><div><b>${esc(me.name || '')}</b><small>${esc(role)}</small></div></div>
-    <h4>Pin the menu to</h4><div class="opts" style="--n: 2">${[['left', 'Left', 'pleft'], ['right', 'Right', 'pright']].map(([v, l, i]) => opt('pos', v, l, i, p.pos === v)).join('')}</div>
-    <h4>Place along the edge</h4><div class="opts three">${['start', 'middle', 'end'].map((v, i) => opt('align', v, ends[i], '', p.align === v)).join('')}</div>
+    <h4>Menu position</h4><div class="opts four">${[['left', 'Left', 'pleft'], ['right', 'Right', 'pright'], ['top', 'Top', 'ptop'], ['bottom', 'Bottom', 'pbottom']].map(([v, l, i]) => opt('pos', v, l, i, p.pos === v)).join('')}</div>
+    <h4>Position along the edge</h4><div class="opts three">${['start', 'middle', 'end'].map((v, i) => opt('align', v, ends[i], '', p.align === v)).join('')}</div>
     <h4>Behaviour</h4>
     <label class="sw"><span><b>Keep the menu pinned open</b><small>Off: the menu slims down and opens when you point at it</small></span><input type="checkbox" role="switch" data-pref="pinned" ${p.pinned ? 'checked' : ''}></label>
     <label class="sw"><span><b>Show names beside icons</b><small>Off gives a slimmer menu</small></span><input type="checkbox" role="switch" data-pref="labels" ${p.labels ? 'checked' : ''}></label>
