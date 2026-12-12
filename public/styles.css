@@ -2537,3 +2537,50 @@ body.route-loading .route-progress { opacity:1; animation:route-progress 1.15s e
   .shell.reference-shell .panel { padding:17px; border-radius:22px; }
   .top-actions { gap:4px; }
 }
+
+
+/* Critical override: keep every navigation label visible in the reference sidebar. */
+.shell.reference-shell[data-labels="1"] .reference-side #top-main-nav .lbl,
+.shell.reference-shell[data-slim="0"] .reference-side #top-main-nav .lbl,
+.shell.reference-shell .reference-side #top-main-nav > a .lbl,
+.shell.reference-shell .reference-side #top-main-nav .grp > .gh .lbl,
+.shell.reference-shell .reference-side #top-main-nav .grp .gi a .lbl {
+  display:inline !important;
+  visibility:visible !important;
+  opacity:1 !important;
+  width:auto !important;
+  max-width:none !important;
+  overflow:visible !important;
+  clip:auto !important;
+  white-space:normal !important;
+}
+.shell.reference-shell .reference-side #top-main-nav > a,
+.shell.reference-shell .reference-side #top-main-nav .grp .gi a {
+  justify-content:flex-start !important;
+  gap:13px !important;
+}
+.shell.reference-shell .reference-side #top-main-nav .grp > .gh {
+  justify-content:space-between !important;
+}
+.shell.reference-shell {
+  grid-template-columns:280px minmax(0,1fr) !important;
+  column-gap:26px !important;
+  padding-left:24px !important;
+  padding-right:24px !important;
+}
+.shell.reference-shell > .reference-side {
+  margin-right:0 !important;
+  width:auto !important;
+}
+.shell.reference-shell > main {
+  margin-left:0 !important;
+  padding-left:0 !important;
+}
+@media(max-width:1050px) {
+  .shell.reference-shell { grid-template-columns:250px minmax(0,1fr) !important; column-gap:20px !important; }
+}
+@media(max-width:860px) {
+  .shell.reference-shell { grid-template-columns:minmax(0,1fr) !important; row-gap:12px !important; }
+  .shell.reference-shell .reference-side #top-main-nav.mobile-open .lbl,
+  .shell.reference-shell .reference-side #top-main-nav .lbl { display:inline !important; }
+}
