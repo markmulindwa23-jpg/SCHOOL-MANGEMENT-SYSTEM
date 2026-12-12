@@ -2019,3 +2019,72 @@ svg.donut .dn { font-size: 30px; font-weight: 700; fill: currentColor; } svg.don
     min-height: 0;
   }
 }
+
+
+/* School loading screen, configured by the Director in Appearance. */
+.system-loader { position:fixed; inset:0; z-index:10020; display:grid; place-items:center; padding:24px; background:var(--loader-bg,#101713); color:#fff; }
+.system-loader[hidden] { display:none !important; }
+.system-loader-card { width:min(440px,100%); display:grid; justify-items:center; gap:14px; padding:36px 28px; text-align:center; }
+.system-loader-card img { max-width:150px; max-height:76px; object-fit:contain; }
+.system-loader-card img[hidden] { display:none; }
+.system-loader-card h1 { margin:0; color:inherit; font-size:clamp(22px,4vw,30px); }
+.system-loader-card p { margin:0; color:rgba(255,255,255,.76); }
+.system-loader-spinner { width:38px; height:38px; border:3px solid rgba(255,255,255,.22); border-top-color:var(--loader-accent,#4cc59a); border-radius:50%; animation:school-loader-spin .85s linear infinite; }
+.system-loader-track { width:min(250px,80%); height:4px; border-radius:10px; overflow:hidden; background:rgba(255,255,255,.18); }
+.system-loader-track i { display:block; width:42%; height:100%; border-radius:inherit; background:var(--loader-accent,#4cc59a); animation:school-loader-progress 1.4s ease-in-out infinite; }
+@keyframes school-loader-spin { to { transform:rotate(360deg); } }
+@keyframes school-loader-progress { 0% { transform:translateX(-110%); } 100% { transform:translateX(260%); } }
+
+/* Hard layout guard: the navigation rail occupies its own grid column.
+   Do not let legacy fixed-dock rules place it over the workspace. */
+@media (min-width:861px) {
+  .shell {
+    display:grid !important;
+    grid-template-columns:var(--sms-nav-width,76px) minmax(0,1fr) !important;
+    grid-auto-flow:row;
+    align-items:start;
+    gap:16px !important;
+    width:100%;
+    min-height:100vh;
+    padding:14px !important;
+    box-sizing:border-box;
+  }
+  .shell[data-slim="0"] { --sms-nav-width:240px; }
+  .shell[data-pos="right"] { grid-template-columns:minmax(0,1fr) var(--sms-nav-width,76px) !important; }
+  .shell > .side {
+    grid-row:1 !important;
+    grid-column:1 !important;
+    position:sticky !important;
+    top:14px !important;
+    left:auto !important; right:auto !important; bottom:auto !important;
+    transform:none !important;
+    width:100% !important;
+    min-width:0 !important;
+    height:calc(100vh - 28px) !important;
+    max-height:calc(100vh - 28px) !important;
+    margin:0 !important;
+    z-index:5 !important;
+  }
+  .shell[data-pos="right"] > .side { grid-column:2 !important; }
+  .shell > main {
+    grid-row:1 !important;
+    grid-column:2 !important;
+    position:relative !important;
+    inset:auto !important;
+    transform:none !important;
+    width:100% !important;
+    min-width:0 !important;
+    max-width:none !important;
+    margin:0 !important;
+    padding:22px clamp(16px,2.2vw,32px) 56px !important;
+    min-height:calc(100vh - 28px);
+  }
+  .shell[data-pos="right"] > main { grid-column:1 !important; }
+  .shell[data-slim="1"] > .side { width:100% !important; }
+}
+@media (max-width:860px) {
+  .system-loader-card { padding:24px 16px; }
+  .shell,.shell.side-collapsed { display:grid !important; grid-template-columns:minmax(0,1fr) !important; gap:0 !important; padding:0 !important; }
+  .shell > .side { position:relative !important; grid-row:1 !important; grid-column:1 !important; inset:auto !important; transform:none !important; width:auto !important; height:auto !important; max-height:none !important; margin:0 !important; }
+  .shell > main { grid-row:2 !important; grid-column:1 !important; width:100% !important; min-width:0 !important; min-height:0 !important; }
+}
