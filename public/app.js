@@ -59,7 +59,7 @@ function table(cols, rows, foot) {
 
 /* ---------- appearance (theme) ---------- */
 const DEFAULT_THEME = { name: '', tagline: '', mode: 'light', font: 'system', radius: 'soft', density: 'comfortable',
-  primary: '#14795a', accent: '#d4782c', sidebar: '#ffffff', splashStyle: 'centered', splashSeconds: 1, splashBg: '#101713', logo: null,
+  primary: '#94dc6b', accent: '#214f43', sidebar: '#ffffff', splashStyle: 'centered', splashSeconds: 1, splashBg: '#101713', logo: null,
   motto: '', loginTitle: '', loginHighlight: '', loginText: '', website: '', loginImage: null };
 const FONT_STACKS = {
   system: '"IBM Plex Sans", "Segoe UI", system-ui, -apple-system, Arial, sans-serif',
@@ -69,9 +69,9 @@ const FONT_STACKS = {
 };
 const RADII = { sharp: ['0px', '0px'], soft: ['6px', '10px'], round: ['12px', '18px'] };
 const PRESETS = [
-  { id: 'official', label: 'Light', t: { mode: 'light', primary: '#14795a', accent: '#d4782c', sidebar: '#ffffff', splashBg: '#101713' } },
+  { id: 'official', label: 'Light', t: { mode: 'light', primary: '#94dc6b', accent: '#214f43', sidebar: '#ffffff', splashBg: '#101713' } },
   { id: 'official-dark', label: 'Official dark', t: { mode: 'dark', primary: '#4cc59a', accent: '#f0a35e', sidebar: '#101713', splashBg: '#101713' } },
-  { id: 'bursar-light', label: 'Bursar light', t: { mode: 'light', primary: '#14795a', accent: '#d4782c', sidebar: '#ffffff', splashBg: '#101713', radius: 'soft' } },
+  { id: 'bursar-light', label: 'Bursar light', t: { mode: 'light', primary: '#94dc6b', accent: '#214f43', sidebar: '#ffffff', splashBg: '#101713', radius: 'soft' } },
   { id: 'bursar', label: 'Bursar dark', t: { mode: 'dark', primary: '#4cc59a', accent: '#f0a35e', sidebar: '#101713', splashBg: '#101713', radius: 'soft' } },
   { id: 'forest', label: 'Forest', t: { mode: 'light', primary: '#1e5b45', accent: '#d6a436', sidebar: '#163f31', splashBg: '#163f31' } },
   { id: 'plum', label: 'Plum', t: { mode: 'light', primary: '#5b2a6e', accent: '#e0a43a', sidebar: '#3f1c4d', splashBg: '#3f1c4d' } },
@@ -232,10 +232,10 @@ function getPrefs() {
   // One-time reset: restore the original full-height left navigation for existing devices.
   // Keep the user's theme choice; only reset saved sidebar layout preferences.
   try {
-    if (localStorage.getItem('sms.nav-layout-reset-v2') !== '1') {
+    if (localStorage.getItem('sms.nav-layout-reset-v3') !== '1') {
       const saved = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {};
-      localStorage.setItem('sms.prefs', JSON.stringify({ ...saved, pos: pick(saved.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(saved.align, ['start', 'middle', 'end'], 'start'), pinned: false, labels: false }));
-      localStorage.setItem('sms.nav-layout-reset-v2', '1');
+      localStorage.setItem('sms.prefs', JSON.stringify({ ...saved, pos: pick(saved.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(saved.align, ['start', 'middle', 'end'], 'start'), pinned: true, labels: true }));
+      localStorage.setItem('sms.nav-layout-reset-v3', '1');
     }
   } catch (e) { /* storage unavailable */ }
   let p = {}; try { p = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {}; } catch (e) { p = {}; }
@@ -343,7 +343,7 @@ function navHtml(items, cur) {
   const flush = () => {
     if (!grp) return;
     if (grp.links.length <= 1) out += grp.links.join('');
-    else { const open = false; out += `<div class="grp${open ? '' : ' closed'}${grp.active ? ' active' : ''}" data-g="${esc(grp.h)}"><button type="button" class="gh" data-grp="${esc(grp.h)}" aria-expanded="${open}"><span class="lbl">${esc(grp.h)}</span>${icon('chev')}</button><div class="gi"><div>${grp.links.join('')}</div></div></div>`; }
+    else { const open = !closed.includes(grp.h); out += `<div class="grp${open ? '' : ' closed'}${grp.active ? ' active' : ''}" data-g="${esc(grp.h)}"><button type="button" class="gh" data-grp="${esc(grp.h)}" aria-expanded="${open}"><span class="lbl">${esc(grp.h)}</span>${icon('chev')}</button><div class="gi"><div>${grp.links.join('')}</div></div></div>`; }
     grp = null;
   };
   for (const i of items) {
@@ -1462,9 +1462,11 @@ const platformRoutes = { '/': platformOverview, '/calculator': calculatorPage, '
 // Page loads run one at a time, so a slow earlier page can never land on top of a newer one.
 let rendering = false, renderAgain = false;
 async function render() {
+  document.body.classList.add('route-loading');
   if (rendering) { renderAgain = true; return; }
   rendering = true;
-  try { do { renderAgain = false; await renderNow(); } while (renderAgain); } finally { rendering = false; }
+  try { do { renderAgain = false; await renderNow(); } while (renderAgain); }
+  finally { rendering = false; document.body.classList.remove('route-loading'); }
 }
 async function renderNow() {
   const path = currentPath();
@@ -1485,7 +1487,7 @@ async function renderNow() {
       if (!needFor[path] || can(needFor[path])) fn = schoolRoutes[path];
     }
     if (!fn) { shell(pageHead('Page not available', '') + `<div class="panel">${empty('You cannot open this page', 'It does not exist, or your account does not have access. Use the menu to continue.')}</div>`); return; }
-    const showLoader = state.me.type === 'school' && path === '/';
+    const showLoader = false;
     if (showLoader) showSystemLoader(state.theme);
     try { await fn(); } finally { if (showLoader) hideSystemLoader(); }
     const main = $('#main'); if (main) main.focus({ preventScroll: true });
