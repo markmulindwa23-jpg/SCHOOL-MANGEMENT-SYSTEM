@@ -18,9 +18,9 @@ export const CHOICES = {
   splashStyle: ['centered', 'corner', 'bar'],
   splashSeconds: [0, 1, 2, 3, 5],
 };
-const COLOURS = ['primary', 'accent', 'sidebar', 'splashBg'];
-const TEXTS = { name: 60, tagline: 120, motto: 40, loginTitle: 80, loginHighlight: 30, loginText: 160 };
-const LABELS = { name: 'System name', tagline: 'Tagline', motto: 'Motto', loginTitle: 'Sign-in headline', loginHighlight: 'Highlighted words', loginText: 'Sign-in text' };
+const COLOURS = ['primary', 'accent', 'sidebar', 'splashBg', 'loadingBg', 'loadingAccent'];
+const TEXTS = { name: 60, tagline: 120, motto: 40, loginTitle: 80, loginHighlight: 30, loginText: 160, loadingTitle: 80, loadingText: 160 };
+const LABELS = { name: 'System name', tagline: 'Tagline', motto: 'Motto', loginTitle: 'Sign-in headline', loginHighlight: 'Highlighted words', loginText: 'Sign-in text', loadingTitle: 'Loading screen title', loadingText: 'Loading screen message' };
 
 export const DEFAULT_THEME = Object.freeze({
   name: '', tagline: '', motto: '', loginTitle: '', loginHighlight: '', loginText: '', website: '', loginImage: null,
