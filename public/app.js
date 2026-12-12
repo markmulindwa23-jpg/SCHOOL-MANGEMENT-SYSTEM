@@ -306,13 +306,11 @@ function markModes() { const cur = effMode(); document.querySelectorAll('.modebt
 
 // Split sign-in page: photo and headline on one side, the form on the other.
 function splitHtml(t, formHtml, linksHtml) {
-  const head = t.loginTitle || 'Sign in to your account', hl = t.loginHighlight, i = hl ? head.indexOf(hl) : -1;
-  const h = i < 0 ? esc(head) : `${esc(head.slice(0, i))}<mark>${esc(hl)}</mark>${esc(head.slice(i + hl.length))}`;
-  return `<div class="split"><section class="hero" data-img="${t.loginImage ? 1 : 0}">${t.loginImage ? `<img src="${esc(t.loginImage)}" alt="">` : ''}
-    <div class="hero-in"><div class="eyebrow">${esc(t.motto || 'YOUR SCHOOL, ONE WORKSPACE')}</div><h1>${h}</h1><p>${esc(t.loginText || 'Manage school records, fees and communication in one secure place.')}</p>
-      <div class="hero-points"><span><i>01</i><b>Student records</b><small>Keep every learner organised</small></span><span><i>02</i><b>Fees and receipts</b><small>Track payments clearly</small></span><span><i>03</i><b>School reports</b><small>Find the information you need</small></span></div>
-    </div><div class="hero-foot"><span>SECURE SCHOOL MANAGEMENT</span><span>BUILT FOR EVERY DEVICE</span></div></section>
-    <section class="signin"><div class="modes">${modeButtons()}</div><div class="signin-in"><div class="signin-brand">${logoImg('logo')}<div><div class="school">${esc(shownName(t))}</div><div class="tagline">${esc(t.tagline || 'School management system')}</div></div></div>${formHtml}${linksHtml}</div></section></div>`;
+  const head = t.loginTitle || 'Sign in to your account', hl = t.loginHighlight, k = hl ? head.indexOf(hl) : -1;
+  const h = k < 0 ? esc(head) : `${esc(head.slice(0, k))}<em>${esc(hl)}</em>${esc(head.slice(k + hl.length))}`;
+  return `<div id="lgx" class="lx"><section class="lx-art" data-img="${t.loginImage ? 1 : 0}"><div class="lx-show">${t.loginImage ? `<div class="lx-slide on" style="background-image:url('${esc(t.loginImage)}')"></div>` : ''}</div><div class="lx-shade"></div>
+    <div class="lx-copy"><p class="lx-eyebrow">${esc(t.motto || 'YOUR SCHOOL, ONE WORKSPACE')}</p><h1>${h}</h1><p class="lx-lead">${esc(t.loginText || 'Manage school records, fees and communication in one secure place.')}</p><div class="lx-dots"><i class="on"></i></div></div></section>
+    <section class="lx-pane signin"><div class="lx-themes modes">${modeButtons()}</div><div class="lx-form signin-in">${logoImg('logo')}<h2 class="lx-name">${esc(shownName(t))}</h2><p class="lx-sub">${esc(t.tagline || 'School management system')}</p>${formHtml}${linksHtml}</div></section></div>`;
 }
 const ifield = (ic, name, ph, attrs = '', extra = '') => `<div class="ifield"><label class="sr" for="f-${name}">${esc(ph)}</label>${icon(ic)}<input id="f-${name}" name="${name}" placeholder="${esc(ph)}" ${attrs}>${extra}</div>`;
 const eyeBtn = '<button type="button" class="eye" data-eye aria-label="Show or hide the password" aria-pressed="false">' + '</button>';

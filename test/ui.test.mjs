@@ -236,7 +236,7 @@ test('UI: Director restyles the whole system from the Appearance page; others ca
   // even after the visitor enters a valid school code.
   const out = await browser(env, '#/login'); await out.until(() => out.$('#login'), 'login');
   assert.equal(out.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#14795a');
-  assert.equal(out.$('.school').textContent, 'School Management System');
+  assert.equal(out.$('.lx-name').textContent, 'School Management System');
   const code = out.$('#f-schoolCode'); code.value = 'HILL1234'; code.dispatchEvent(new out.dom.window.Event('change', { bubbles: true }));
   assert.equal(out.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#14795a');
 
@@ -274,10 +274,10 @@ test('UI: platform controls public sign-in; school branding appears after login'
     website: 'https://hill.example.org/', loginImage: 'data:image/png;base64,iVBORw0KGgo=', tagline: 'Fees & records', name: 'Hill Primary School' }));
   const b = await browser(env, '#/login'); await b.until(() => b.$('#login'), 'login');
   const code = b.$('#f-schoolCode'); code.value = 'HILL1234'; code.dispatchEvent(new b.dom.window.Event('change', { bubbles: true }));
-  await b.until(() => b.$('.hero mark'), 'platform-branded sign-in page');
-  assert.equal(b.$('.hero mark').textContent, 'Bursar'); assert.equal(b.$('.hero h1').textContent, 'Sign in to your Bursar account');
-  assert.equal(b.$('.hero .eyebrow').textContent, 'Platform welcome'); assert.ok(b.$('.hero img').src.startsWith('data:image/png'));
-  assert.equal(b.$('.school').textContent, 'School Platform'); assert.equal(b.$('.signin .links a[target=_blank]').href, 'https://platform.example.org/');
+  await b.until(() => b.$('.lx-copy em'), 'platform-branded sign-in page');
+  assert.equal(b.$('.lx-copy em').textContent, 'Bursar'); assert.equal(b.$('.lx-copy h1').textContent, 'Sign in to your Bursar account');
+  assert.equal(b.$('.lx-eyebrow').textContent, 'Platform welcome'); assert.ok(b.$('.lx-slide').getAttribute('style').includes('data:image/png'));
+  assert.equal(b.$('.lx-name').textContent, 'School Platform'); assert.equal(b.$('.signin .links a[target=_blank]').href, 'https://platform.example.org/');
   assert.equal(b.$('.signin .links a[target=_blank]').rel, 'noopener noreferrer');
   assert.equal(b.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#14795a');
   // password eye
