@@ -286,9 +286,9 @@ input[type="checkbox"] { width: auto; }
   .shell[data-slim="1"][data-pos="left"] .side nav a, .shell[data-slim="1"][data-pos="right"] .side nav a { justify-content: center; padding-inline: 0; }
   .shell[data-slim="1"][data-pos="left"] .side .org, .shell[data-slim="1"][data-pos="right"] .side .org { justify-content: center; padding-inline: 0; }
   .shell[data-slim="1"][data-pos="left"] .side .chip, .shell[data-slim="1"][data-pos="right"] .side .chip { justify-content: center; padding-inline: 0; }
-  .shell[data-pin="0"][data-pos="left"] .side:is(:hover, :focus-within), .shell[data-pin="0"][data-pos="right"] .side:is(:hover, :focus-within) { width: var(--full); box-shadow: 0 12px 40px rgba(11,18,32,.35); }
-  .shell[data-pin="0"][data-pos="left"] .side:is(:hover, :focus-within) .lbl, .shell[data-pin="0"][data-pos="right"] .side:is(:hover, :focus-within) .lbl { display: revert; }
-  .shell[data-pin="0"][data-pos="left"] .side:is(:hover, :focus-within) nav a, .shell[data-pin="0"][data-pos="right"] .side:is(:hover, :focus-within) nav a { justify-content: flex-start; padding-inline: 12px; }
+  .shell[data-pin="0"][data-pos="left"] .side:is(:hover, :has(:focus-visible)), .shell[data-pin="0"][data-pos="right"] .side:is(:hover, :has(:focus-visible)) { width: var(--full); box-shadow: 0 12px 40px rgba(11,18,32,.35); }
+  .shell[data-pin="0"][data-pos="left"] .side:is(:hover, :has(:focus-visible)) .lbl, .shell[data-pin="0"][data-pos="right"] .side:is(:hover, :has(:focus-visible)) .lbl { display: revert; }
+  .shell[data-pin="0"][data-pos="left"] .side:is(:hover, :has(:focus-visible)) nav a, .shell[data-pin="0"][data-pos="right"] .side:is(:hover, :has(:focus-visible)) nav a { justify-content: flex-start; padding-inline: 12px; }
   /* menu as a bar along the top or bottom */
   .shell[data-pos="top"] .side, .shell[data-pos="bottom"] .side { flex-direction: row; align-items: center; width: auto; max-width: calc(100vw - 24px); padding: 8px 12px; gap: 8px; }
   .shell[data-pos="top"] .side { top: 12px; } .shell[data-pos="bottom"] .side { bottom: 12px; }
@@ -349,7 +349,7 @@ main { animation: rise .24s ease both; }
 @media (min-width: 861px) {
   .shell[data-slim="1"] .gh { display: none; }
   .shell[data-slim="1"] .grp.closed .gi { grid-template-rows: 1fr; }
-  .shell[data-pin="0"][data-pos="left"] .side:is(:hover, :focus-within) .gh, .shell[data-pin="0"][data-pos="right"] .side:is(:hover, :focus-within) .gh { display: flex; }
+  .shell[data-pin="0"][data-pos="left"] .side:is(:hover, :has(:focus-visible)) .gh, .shell[data-pin="0"][data-pos="right"] .side:is(:hover, :has(:focus-visible)) .gh { display: flex; }
   .shell[data-pos="top"] .grp, .shell[data-pos="top"] .gi, .shell[data-pos="top"] .gi > div, .shell[data-pos="bottom"] .grp, .shell[data-pos="bottom"] .gi, .shell[data-pos="bottom"] .gi > div { display: contents; }
   .shell[data-pos="top"] .gh, .shell[data-pos="bottom"] .gh { display: none; }
   .shell[data-pos="top"] .side nav a:hover, .shell[data-pos="bottom"] .side nav a:hover { transform: translateY(-2px); }
@@ -1648,30 +1648,30 @@ tbody tr:hover { background: color-mix(in srgb, var(--hover) 68%, transparent); 
     padding: 10px 6px;
     overflow: visible;
   }
-  .shell[data-slim="1"][data-pos="left"] .side:is(:hover,:focus-within),
-  .shell[data-slim="1"][data-pos="right"] .side:is(:hover,:focus-within) {
+  .shell[data-slim="1"][data-pos="left"] .side:is(:hover,:has(:focus-visible)),
+  .shell[data-slim="1"][data-pos="right"] .side:is(:hover,:has(:focus-visible)) {
     width: var(--full);
     z-index: 120;
     box-shadow: 0 18px 48px rgba(12,24,38,.28);
   }
-  .shell[data-slim="1"][data-pos="left"] .side:is(:hover,:focus-within) .lbl,
-  .shell[data-slim="1"][data-pos="right"] .side:is(:hover,:focus-within) .lbl {
+  .shell[data-slim="1"][data-pos="left"] .side:is(:hover,:has(:focus-visible)) .lbl,
+  .shell[data-slim="1"][data-pos="right"] .side:is(:hover,:has(:focus-visible)) .lbl {
     display: revert;
   }
-  .shell[data-slim="1"][data-pos="left"] .side:is(:hover,:focus-within) nav a,
-  .shell[data-slim="1"][data-pos="right"] .side:is(:hover,:focus-within) nav a {
+  .shell[data-slim="1"][data-pos="left"] .side:is(:hover,:has(:focus-visible)) nav a,
+  .shell[data-slim="1"][data-pos="right"] .side:is(:hover,:has(:focus-visible)) nav a {
     justify-content: flex-start;
     padding-inline: 12px;
   }
-  .shell[data-slim="1"][data-pos="left"] .side:is(:hover,:focus-within) .org,
-  .shell[data-slim="1"][data-pos="right"] .side:is(:hover,:focus-within) .org,
-  .shell[data-slim="1"][data-pos="left"] .side:is(:hover,:focus-within) .chip,
-  .shell[data-slim="1"][data-pos="right"] .side:is(:hover,:focus-within) .chip {
+  .shell[data-slim="1"][data-pos="left"] .side:is(:hover,:has(:focus-visible)) .org,
+  .shell[data-slim="1"][data-pos="right"] .side:is(:hover,:has(:focus-visible)) .org,
+  .shell[data-slim="1"][data-pos="left"] .side:is(:hover,:has(:focus-visible)) .chip,
+  .shell[data-slim="1"][data-pos="right"] .side:is(:hover,:has(:focus-visible)) .chip {
     justify-content: flex-start;
     padding-inline: 8px;
   }
-  .shell[data-slim="1"][data-pos="left"] .side:is(:hover,:focus-within) .gh,
-  .shell[data-slim="1"][data-pos="right"] .side:is(:hover,:focus-within) .gh { display: flex; }
+  .shell[data-slim="1"][data-pos="left"] .side:is(:hover,:has(:focus-visible)) .gh,
+  .shell[data-slim="1"][data-pos="right"] .side:is(:hover,:has(:focus-visible)) .gh { display: flex; }
   .shell[data-slim="1"][data-pos="left"] .side nav a[title]:hover::after,
   .shell[data-slim="1"][data-pos="right"] .side nav a[title]:hover::after,
   .shell[data-slim="1"][data-pos="left"] .side nav a[title]:focus-visible::after,
@@ -1692,8 +1692,8 @@ tbody tr:hover { background: color-mix(in srgb, var(--hover) 68%, transparent); 
     font-size: .78rem;
     pointer-events: none;
   }
-  .shell[data-slim="1"][data-pos="left"] .side:is(:hover,:focus-within) nav a::after,
-  .shell[data-slim="1"][data-pos="right"] .side:is(:hover,:focus-within) nav a::after { display: none; }
+  .shell[data-slim="1"][data-pos="left"] .side:is(:hover,:has(:focus-visible)) nav a::after,
+  .shell[data-slim="1"][data-pos="right"] .side:is(:hover,:has(:focus-visible)) nav a::after { display: none; }
   .shell[data-slim="1"][data-pos="left"] .side nav a[aria-current="page"],
   .shell[data-slim="1"][data-pos="right"] .side nav a[aria-current="page"] {
     box-shadow: inset 0 -3px 0 var(--accent), 0 6px 18px color-mix(in srgb,var(--brand) 22%,transparent);
