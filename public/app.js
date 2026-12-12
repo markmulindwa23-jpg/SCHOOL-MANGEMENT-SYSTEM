@@ -414,6 +414,45 @@ const schoolNav = () => [
 const platformNav = () => [
   { to: '/', label: 'Overview', i: 'grid' }, { to: '/fun-zone', label: 'Fun Zone', i: 'gamepad' }, { to: '/schools', label: 'Schools', i: 'school' }, { to: '/plans', label: 'Plans and prices', i: 'tag' }, { to: '/activity', label: 'Activity log', i: 'pulse' }, { to: '/appearance', label: 'Appearance', i: 'palette' },
 ];
+ICONS.search = 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4'; ICONS.more = 'M5 12h.01M12 12h.01M19 12h.01';
+/* ---------- phone tab bar and page search ---------- */
+function tabBarHtml(items, cur) {
+  const links = items.filter((i) => !i.h).slice(0, 4).map((i) => {
+    const on = cur === i.to || (i.to !== '/' && cur.startsWith(i.to + '/'));
+    return `<a href="#${i.to}" ${on ? 'aria-current="page"' : ''}>${icon(i.i)}<span>${esc(i.label)}</span></a>`;
+  }).join('');
+  return `<nav class="tabbar" aria-label="Quick links">${links}<button type="button" id="qs-more">${icon('more')}<span>More</span></button></nav>`;
+}
+function closeSearch() { const o = document.querySelector('#qs'); if (o) o.remove(); }
+function openSearch() {
+  closeSearch();
+  const seen = new Set(), pages = [...document.querySelectorAll('.side nav a')].map((a) => ({ href: a.getAttribute('href'), label: a.textContent.trim(), ic: a.querySelector('svg') ? a.querySelector('svg').outerHTML : '' }))
+    .filter((x) => x.href && !seen.has(x.href) && seen.add(x.href));
+  const o = document.createElement('div'); o.id = 'qs';
+  o.innerHTML = '<div class="qs-box" role="dialog" aria-modal="true" aria-label="Find a page"><input id="qs-in" type="search" placeholder="Find a page" autocomplete="off" aria-label="Find a page"><ul id="qs-list"></ul></div>';
+  document.body.appendChild(o);
+  const input = o.querySelector('#qs-in'), list = o.querySelector('#qs-list'); let sel = 0, shown = pages;
+  const draw = () => {
+    const q = input.value.trim().toLowerCase();
+    shown = q ? pages.filter((x) => x.label.toLowerCase().includes(q)) : pages; sel = Math.min(sel, Math.max(shown.length - 1, 0));
+    list.innerHTML = shown.length ? shown.map((x, n) => `<li><a href="${esc(x.href)}" class="${n === sel ? 'sel' : ''}">${x.ic}<span>${esc(x.label)}</span></a></li>`).join('') : '<li class="none">No page matches that.</li>';
+  };
+  input.addEventListener('input', () => { sel = 0; draw(); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (shown.length) { sel = (sel + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length; draw(); const a = list.querySelector('a.sel'); if (a && a.scrollIntoView) a.scrollIntoView({ block: 'nearest' }); } }
+    else if (e.key === 'Enter' && shown[sel]) { e.preventDefault(); location.hash = shown[sel].href; closeSearch(); }
+  });
+  o.addEventListener('click', (e) => { if (e.target === o || e.target.closest('#qs-list a')) closeSearch(); });
+  draw(); input.focus();
+}
+document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#qs-open, #qs-more')) openSearch(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { closeSearch(); return; }
+  if (!document.querySelector('.shell')) return;
+  const t = e.target, typing = t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
+  if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey)) { e.preventDefault(); openSearch(); }
+});
+
 function shell(inner) {
   const platform = state.me.type === 'platform';
   const items = platform ? platformNav() : schoolNav();
@@ -425,9 +464,10 @@ function shell(inner) {
       <div class="org-brand">${logoImg('logo', false)}<div class="t lbl"><b>${esc(shownName(state.shown))}</b><span>${esc(platform ? 'Platform owner' : 'Code ' + (state.school?.school_code || ''))}</span></div></div>
       <button type="button" class="side-toggle" id="side-toggle" aria-expanded="true" aria-label="Collapse navigation" title="Collapse navigation">‹</button>
     </div>
+    <button type="button" class="qs" id="qs-open" title="Search pages">${icon('search')}<span class="lbl">Search pages</span><kbd class="lbl">/</kbd></button>
     <nav aria-label="Main">${links}</nav>
     <div class="me"><button type="button" class="chip" id="menu-open" aria-haspopup="dialog" aria-expanded="false" title="Menu settings and sign out"><span class="avatar">${esc(String(state.me.name || '?').trim().charAt(0).toUpperCase())}</span><span class="lbl"><b>${esc(state.me.name)}</b><small>${esc(platform ? 'Platform owner' : state.me.role)}</small></span></button></div>
-  </aside><main id="main" tabindex="-1"><div class="workspace-tools"><span class="workspace-school">${esc(platform ? 'Platform workspace' : (state.school?.name || 'School workspace'))}</span><div class="workspace-actions"><button type="button" class="tool-btn" id="notice-open">${icon('bell')}Notifications<span class="notice-dot" id="notice-dot" hidden></span></button><button type="button" class="tool-btn" id="help-open">${icon('help')}Help centre</button></div></div>${inner}<p class="legal-foot"><a href="#/privacy">Privacy policy</a><a href="#/terms">Terms and conditions</a></p></main><div class="menu-panel" id="menu-panel" role="dialog" aria-label="Menu settings" hidden></div><section class="tool-panel" id="notice-panel" role="dialog" aria-label="Notifications" hidden></section><section class="tool-panel help-panel" id="help-panel" role="dialog" aria-label="Help centre" hidden></section></div>`;
+  </aside><main id="main" tabindex="-1"><div class="workspace-tools"><span class="workspace-school">${esc(platform ? 'Platform workspace' : (state.school?.name || 'School workspace'))}</span><div class="workspace-actions"><button type="button" class="tool-btn" id="notice-open">${icon('bell')}Notifications<span class="notice-dot" id="notice-dot" hidden></span></button><button type="button" class="tool-btn" id="help-open">${icon('help')}Help centre</button></div></div>${inner}<p class="legal-foot"><a href="#/privacy">Privacy policy</a><a href="#/terms">Terms and conditions</a></p></main>${tabBarHtml(items, cur)}<div class="menu-panel" id="menu-panel" role="dialog" aria-label="Menu settings" hidden></div><section class="tool-panel" id="notice-panel" role="dialog" aria-label="Notifications" hidden></section><section class="tool-panel help-panel" id="help-panel" role="dialog" aria-label="Help centre" hidden></section></div>`;
   applyPrefs(); fillMenuPanel();
   const shellRoot = $('.shell');
   let sideWasCollapsed = false;

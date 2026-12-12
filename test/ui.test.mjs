@@ -445,3 +445,19 @@ test('UI: privacy policy and terms open without signing in and are linked from s
   await b.go('#/register'); await b.until(() => b.$('#reg'), 'register');
   assert.ok(hrefs().includes('#/privacy') && hrefs().includes('#/terms'));
 });
+
+test('UI: page search and phone tab bar list the allowed pages and jump to the chosen one', async () => {
+  const d1 = createD1(); const env = { DB: d1, sqlite: d1.sqlite }; const hash = await hashPassword(PW);
+  env.sqlite.prepare("INSERT INTO schools (school_code,name,status) VALUES ('HILL1234','Hill Primary','active')").run();
+  const sid = env.sqlite.prepare("SELECT id FROM schools WHERE school_code='HILL1234'").get().id;
+  env.sqlite.prepare("INSERT INTO users (school_id,role_id,username,full_name,password_hash) VALUES (?,(SELECT id FROM roles WHERE code='director'),'grace','Grace Namuli',?)").run(sid, hash);
+  const b = await browser(env, '#/login'); await b.until(() => b.$('#login'), 'login');
+  b.set('#f-schoolCode', 'HILL1234'); b.set('#f-username', 'grace'); b.set('#f-password', PW); b.submit('#login');
+  await b.until(() => b.$('.shell'), 'shell');
+  assert.equal(b.$$('.tabbar a').length, 4); assert.ok(b.$('#qs-more'));
+  b.click(b.$('#qs-open')); await b.until(() => b.$('#qs-in'), 'search open');
+  assert.ok(b.$$('#qs-list a').some((a) => a.textContent.trim() === 'Receipts'));
+  b.click(b.$('#qs-list a[href="#/receipts"]'));
+  await b.until(() => b.$('.side nav a[aria-current=page]')?.textContent === 'Receipts', 'jumped to receipts');
+  assert.ok(!b.$('#qs'));
+});
