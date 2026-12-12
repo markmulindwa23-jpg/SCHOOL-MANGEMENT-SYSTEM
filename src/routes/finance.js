@@ -94,7 +94,9 @@ finance.get('/summary', need('finance.read'), async (c) => {
   const today = await db.prepare("SELECT COALESCE(SUM(total_minor),0) t FROM receipts WHERE school_id=? AND status='posted' AND received_on=date('now')").bind(s).first();
   const d30 = await db.prepare("SELECT COALESCE(SUM(total_minor),0) t FROM receipts WHERE school_id=? AND status='posted' AND received_on>=date('now','-30 days')").bind(s).first();
   const recent = await db.prepare('SELECT receipt_no,payer_name,total_minor,received_on,status FROM receipts WHERE school_id=? ORDER BY id DESC LIMIT 5').bind(s).all();
-  return c.json({ outstandingMinor: out.t, studentsOwing: out.n, collectedTodayMinor: today.t, collected30dMinor: d30.t, recent: recent.results });
+  const billed = await db.prepare("SELECT COALESCE(SUM(amount_minor),0) t FROM student_ledgers WHERE school_id=? AND entry_type IN ('opening','charge')").bind(s).first();
+  const got = await db.prepare("SELECT COALESCE(SUM(total_minor),0) t FROM receipts WHERE school_id=? AND status='posted'").bind(s).first();
+  return c.json({ outstandingMinor: out.t, studentsOwing: out.n, collectedTodayMinor: today.t, collected30dMinor: d30.t, totalBilledMinor: billed.t, totalCollectedMinor: got.t, recent: recent.results });
 });
 
 // One receipt, many children. Each child's ledger gets its own payment entry.

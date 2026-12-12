@@ -711,14 +711,44 @@ async function receiptDialog(no) {
 }
 
 /* ---------- school pages ---------- */
-function dashHead() {
+function dashHead(termText) {
   const h = new Date().getHours(), hello = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-  const acts = [['/receipts/new', 'New receipt', 'finance.receipt', 'receipt'], ['/charges', 'Charge fees', 'finance.journal', 'cash'], ['/students', 'Students', 'students.read', 'users']]
+  const acts = [['/receipts/new', 'New receipt', 'finance.receipt', 'receipt'], ['/expenses', 'New payment', 'finance.read', 'cash'], ['/staff', 'New account', 'users.manage', 'users'], ['/charges', 'Bill a class', 'finance.journal', 'book']]
     .filter((x) => can(x[2])).map((x, n) => `<a class="btn${n ? ' alt' : ''}" href="#${x[0]}">${icon(x[3])}${esc(x[1])}</a>`).join('');
-  return `<div class="head dash-head"><div><div class="eyebrow">School office</div><h1>${esc(hello)}, ${esc(String(state.me.name || '').split(' ')[0])}</h1><p>${esc(state.school?.name || '')}</p></div><div class="date muted">${esc(new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date()))}</div></div>${acts ? `<div class="actions dash-actions">${acts}</div>` : ''}`;
+  const sub = [state.school?.name, termText].filter(Boolean).join(' - ');
+  return `<div class="head dash-head"><div><div class="eyebrow">${can('finance.read') ? 'School finance office' : 'School office'}</div><h1>${esc(hello)}, ${esc(String(state.me.name || ''))}</h1><p>${esc(sub)}</p></div><div class="date muted">${esc(new Date().toISOString().slice(0, 10))}</div></div>${acts ? `<div class="dash-actions">${acts}</div>` : ''}`;
 }
+const monLabel = (m) => new Date(m + '-01T00:00:00Z').toLocaleString('en', { month: 'short', timeZone: 'UTC' });
+const shortMoney = (v) => v >= 1e6 ? (v / 1e6).toFixed(v % 1e6 ? 1 : 0) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(0) + 'K' : String(v);
+function inexSvg(ms) {
+  const W = 640, H = 230, L = 46, R = 14, T = 14, B = 30, max = Math.max(1, ...ms.flatMap((m) => [m.incomeMinor, m.expenseMinor])), p = 10 ** Math.floor(Math.log10(max));
+  const top = [1, 1.5, 2, 3, 4, 5, 6, 8, 10].map((m) => m * p).find((v) => v >= max), n = ms.length;
+  const x = (k) => L + (n > 1 ? k * (W - L - R) / (n - 1) : (W - L - R) / 2), y = (v) => T + (H - T - B) * (1 - v / top);
+  const path = (key) => ms.map((m, k) => (k ? 'L' : 'M') + x(k).toFixed(1) + ' ' + y(m[key]).toFixed(1)).join(' ');
+  const grid = [0, 1, 2, 3].map((k) => { const v = top * k / 3; return `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="gl"/><text x="${L - 8}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${shortMoney(Math.round(v))}</text>`; }).join('');
+  const lab = ms.map((m, k) => `<text x="${x(k).toFixed(1)}" y="${H - 8}" text-anchor="middle">${monLabel(m.month)}</text>`).join('');
+  const dots = ms.map((m, k) => `<circle cx="${x(k).toFixed(1)}" cy="${y(m.incomeMinor).toFixed(1)}" r="3.5" class="di"><title>${esc(monLabel(m.month))}: income ${esc(money(m.incomeMinor))}, expenses ${esc(money(m.expenseMinor))}</title></circle>`).join('');
+  return `<svg class="inex" viewBox="0 0 ${W} ${H}" role="img" aria-label="Income and expenditure by month">${grid}<path d="${path('incomeMinor')} L${x(n - 1).toFixed(1)} ${y(0)} L${x(0).toFixed(1)} ${y(0)}Z" class="ai"/><path d="${path('incomeMinor')}" class="li"/><path d="${path('expenseMinor')}" class="le"/>${dots}${lab}</svg>`;
+}
+function inexPanel(ms) {
+  return `<section class="panel inex-panel"><div class="section-head"><div><h2>Income and expenditure</h2><p class="muted">Money received against money paid out, by month.</p></div><div class="seg" role="group" aria-label="Chart range"><button type="button" class="seg-b on" data-range="6" aria-pressed="true">6 months</button><button type="button" class="seg-b" data-range="12" aria-pressed="false">12 months</button></div></div><div id="inex-chart">${inexSvg(ms.slice(-6))}</div><p class="legend"><span class="ln inc"></span>Income received <span class="ln exp"></span>Expenses paid</p></section>`;
+}
+function donutPanel(s) {
+  const billed = s.totalBilledMinor || 0, got = Math.min(s.totalCollectedMinor || 0, billed), rate = billed ? Math.round(got / billed * 100) : 0, C = 2 * Math.PI * 60;
+  if (!billed) return '';
+  return `<section class="panel donut-panel"><h2>Fee collection</h2><p class="muted">Share of billed fees collected</p><div class="donut-row"><svg viewBox="0 0 160 160" class="donut" role="img" aria-label="${rate}% of billed fees collected"><circle cx="80" cy="80" r="60" class="dt"/><circle cx="80" cy="80" r="60" class="dc" stroke-dasharray="${(C * rate / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 80 80)"/><text x="80" y="82" text-anchor="middle" class="dn">${rate}%</text><text x="80" y="102" text-anchor="middle" class="ds">collected</text></svg><ul class="dleg"><li><i class="sq inc"></i>Collected <b>${esc(money(got))}</b> <small>${rate}%</small></li><li><i class="sq exp"></i>Outstanding <b>${esc(money(billed - got))}</b> <small>${100 - rate}%</small></li></ul></div></section>`;
+}
+function kpiHtml(s, ms) {
+  const billed = s.totalBilledMinor || 0, got = s.totalCollectedMinor || 0, k = ms && ms.length ? ms.length - 1 : -1;
+  const cur = k >= 0 ? ms[k].incomeMinor : 0, prev = k > 0 ? ms[k - 1].incomeMinor : 0, spent = k >= 0 ? ms[k].expenseMinor : 0;
+  const pct = prev > 0 ? Math.round((cur - prev) / prev * 100) : null;
+  const delta = pct === null ? 'No income last month' : `<b class="${pct < 0 ? 'bad' : 'good'}">${pct}%</b> vs last month`;
+  const card = (l, v, sub, cls = '', extra = '') => `<div class="kpi"><span>${l}</span><b class="${cls}">${v}</b><small>${sub}</small>${extra}</div>`;
+  return `<div class="kpis">${card('Total fees billed', esc(money(billed)), 'Charged to all students')}${card('Fees collected', esc(money(got)), delta, 'good', ms && ms.some((m) => m.incomeMinor) ? sparkSvg(ms.map((m) => m.incomeMinor)) : '')}${card('Outstanding fees', esc(money(s.outstandingMinor)), `${s.studentsOwing} accounts owing`, 'owe')}${card('School expenses', esc(money(spent)), spent ? 'Paid out this month' : 'No activity this month')}${card('Collection rate', billed ? (got / billed * 100).toFixed(1) + '%' : '0%', 'of billed fees collected')}</div>`;
+}
+
 async function dashboard() {
-  let facts = '', recent = '', setup = '', chart = '', analytics = '', sparkMonths = null;
+  let facts = '', recent = '', setup = '', chart = '', analytics = '', sparkMonths = null, donut = '';
   const q = query();
   const [classes, terms] = await Promise.all([
     can('students.read') ? api('GET', '/school/classes').catch(() => ({ classes: [{}] })) : { classes: [{}] },
@@ -730,8 +760,7 @@ async function dashboard() {
   if (todo.length && can('school.manage')) setup = `<div class="notice"><b>Finish setting up your school</b><ul>${todo.map((t) => '<li>'+esc(t)+'</li>').join('')}</ul></div>`;
   if (can('finance.read')) {
     const s = await api('GET', '/finance/summary');
-    facts = `<dl class="facts"><div><dt>Collected today</dt><dd class="good">${money(s.collectedTodayMinor)}</dd></div><div><dt>Collected in the last 30 days</dt><dd class="good">${money(s.collected30dMinor)}</dd></div>
-      <div><dt>Outstanding fees</dt><dd class="owe">${money(s.outstandingMinor)}</dd></div><div><dt>Students with a balance</dt><dd>${s.studentsOwing}</dd></div></dl>`;
+    facts = '';
     try {
       const params = new URLSearchParams();
       for (const k of ['classId','yearId','termId']) if (q.get(k)) params.set(k,q.get(k));
@@ -754,13 +783,15 @@ async function dashboard() {
         '<article class="graph-card"><h3>Outstanding balances by class</h3><p class="muted">Active learners’ balances, grouped by class.</p>'+(d.balances.some(x=>x.amountMinor>0)?'<div class="dash-ranks">'+balanceBars+'</div>':empty('No outstanding balances','Class balances will appear here when fees are charged.'))+'</article>'+
         '<article class="graph-card"><h3>Student enrolment trend</h3><p class="muted">New admissions, by month.</p>'+(d.enrolments.some(x=>x.count)?'<div class="chartbars graph-chart" role="img" aria-label="Student enrolments by month">'+bars(d.enrolments,maxEnrol,'count',x=>x.count+' admissions')+'</div>':empty('No admissions in this period','New student admissions will appear here.'))+'</article></div></section>';
     } catch (e) { analytics = '<section class="panel"><h2>School performance insights</h2><p class="err">'+esc(e.message)+'</p></section>'; }
-    try { const mm = (await api('GET', '/finance/reports/monthly?months=6')).months; sparkMonths = mm; chart = monthlyPanel(mm); } catch (e) { chart = ''; }
+    try { const mm = (await api('GET', '/finance/reports/monthly?months=12')).months; sparkMonths = mm; chart = inexPanel(mm); } catch (e) { chart = ''; }
+    facts = kpiHtml(s, sparkMonths); donut = donutPanel(s);
     recent = '<section class="panel dashboard-recent"><div class="section-head"><h2>Latest receipts</h2><a href="#/receipts">View all</a></div>' + (s.recent.length ? table([{ h: 'Receipt' }, { h: 'Received from' }, { h: 'Date' }, { h: 'Amount', r: 1 }, { h: 'Status' }],
       s.recent.map((r) => '<tr><td><a href="#/receipts" data-receipt="'+esc(r.receipt_no)+'">'+esc(r.receipt_no)+'</a></td><td>'+esc(r.payer_name)+'</td><td>'+esc(r.received_on)+'</td><td class="r">'+money(r.total_minor)+'</td><td>'+statusTag(r.status)+'</td></tr>'))
       : empty('No receipts yet', can('finance.receipt') ? 'Issue the first receipt from New receipt.' : 'Receipts will appear here once the bursar issues them.')) + '</section>';
   } else facts = '<div class="panel"><p>Welcome, '+esc(state.me.name)+'. Use the menu to open your work.</p></div>';
-  shell(dashHead() + setup + facts + analytics + (chart || recent ? '<div class="dashboard-grid">'+chart+recent+'</div>' : ''));
-  if (sparkMonths && sparkMonths.some((m) => m.incomeMinor)) { const dt = [...document.querySelectorAll('.facts dt')].find((x) => /last 30 days/.test(x.textContent)); if (dt && dt.parentElement) dt.parentElement.insertAdjacentHTML('beforeend', sparkSvg(sparkMonths.map((m) => m.incomeMinor))); }
+const curTerm = (terms.terms || []).find((t) => t.is_current) || (terms.terms || [])[0]; const termText = curTerm && curTerm.name ? curTerm.name + (curTerm.starts_on ? ' ' + String(curTerm.starts_on).slice(0, 4) : '') : '';
+  shell(dashHead(termText) + setup + facts + (chart || donut ? '<div class="dash-main">' + chart + donut + '</div>' : '') + analytics + (recent ? '<div class="dashboard-grid">' + recent + '</div>' : ''));
+  document.querySelectorAll('[data-range]').forEach((bt) => bt.addEventListener('click', () => { const n = Number(bt.dataset.range); document.querySelectorAll('[data-range]').forEach((o) => { o.classList.toggle('on', o === bt); o.setAttribute('aria-pressed', String(o === bt)); }); const c = $('#inex-chart'); if (c && sparkMonths) c.innerHTML = inexSvg(sparkMonths.slice(-n)); }));
   document.querySelectorAll('.bar[data-h]').forEach((b) => b.style.setProperty('height', Math.max(Number(b.dataset.h), b.dataset.h === '0' ? 0 : 3) + '%'));
   document.querySelectorAll('[data-receipt]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); receiptDialog(a.dataset.receipt); }));
   const filter = $('#graph-filter');
