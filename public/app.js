@@ -260,19 +260,13 @@ function modeButtons() {
     .map(([v, ic, l]) => `<button type="button" class="modebtn" data-pref="mode" data-val="${v}" aria-pressed="${cur === v}" aria-label="${l}" title="${l}">${icon(ic)}</button>`).join('');
 }
 function menuPanelHtml() {
-  const p = getPrefs(), cur = effMode(), bar = p.pos === 'top' || p.pos === 'bottom';
+  const p = getPrefs(), cur = effMode();
   const opt = (g, v, label, ic, on) => `<button type="button" class="opt" data-pref="${g}" data-val="${v}" aria-pressed="${on}">${ic ? icon(ic) : ''}<span>${label}</span></button>`;
-  const ends = bar ? ['Left', 'Middle', 'Right'] : ['Top', 'Middle', 'Bottom'];
   const me = state.me || {}, role = me.type === 'platform' ? 'Platform owner' : me.role || '';
   return `<div class="mp-head"><span class="avatar">${esc(String(me.name || '?').trim().charAt(0).toUpperCase())}</span><div><b>${esc(me.name || '')}</b><small>${esc(role)}</small></div></div>
-    <h4>Menu position</h4><div class="opts four">${[['left', 'Left', 'pleft'], ['right', 'Right', 'pright'], ['top', 'Top', 'ptop'], ['bottom', 'Bottom', 'pbottom']].map(([v, l, i]) => opt('pos', v, l, i, p.pos === v)).join('')}</div>
-    <h4>Position along the edge</h4><div class="opts three">${['start', 'middle', 'end'].map((v, i) => opt('align', v, ends[i], '', p.align === v)).join('')}</div>
-    <h4>Behaviour</h4>
-    <label class="sw"><span><b>Keep the menu pinned open</b><small>Off: the menu slims down and opens when you point at it</small></span><input type="checkbox" role="switch" data-pref="pinned" ${p.pinned ? 'checked' : ''}></label>
-    <label class="sw"><span><b>Show names beside icons</b><small>Off gives a slimmer menu</small></span><input type="checkbox" role="switch" data-pref="labels" ${p.labels ? 'checked' : ''}></label>
-    <h4>Theme mode</h4><div class="opts three">${[['light', 'Light', 'sun'], ['dark', 'Dark', 'moon'], ['glass', 'Glass', 'droplet'], ['auto', 'Device', 'auto']].map(([v, l, i]) => opt('mode', v, l, i, cur === v)).join('')}</div>
-    <h4>Classic themes</h4><div class="menu-presets">${PRESETS.map((x) => `<button type="button" class="menu-preset" data-pref="preset" data-val="${x.id}" aria-pressed="${p.preset === x.id}"><span class="menu-preset-swatches"><i style="background:${x.t.sidebar}"></i><i style="background:${x.t.primary}"></i><i style="background:${x.t.accent}"></i></span><span>${esc(x.label)}</span></button>`).join('')}</div>
-     <p class="muted mp-note">Theme choices are saved on this device only. School branding and sign-in settings are not changed.</p>
+    <h4>Appearance</h4><div class="opts four">${[['light', 'Light', 'sun'], ['dark', 'Dark', 'moon'], ['auto', 'Device', 'auto']].map(([v,l,ic]) => opt('mode',v,l,ic,cur===v)).join('')}</div>
+    <h4>Colour themes</h4><div class="menu-presets">${PRESETS.map((x) => `<button type="button" class="menu-preset" data-pref="preset" data-val="${x.id}" aria-pressed="${p.preset === x.id}"><span class="menu-preset-swatches"><i style="background:${x.t.sidebar}"></i><i style="background:${x.t.primary}"></i><i style="background:${x.t.accent}"></i></span><span>${esc(x.label)}</span></button>`).join('')}</div>
+    <p class="muted mp-note">Your appearance preference is saved on this device. School branding and sign-in settings are managed separately.</p>
     <button class="btn alt" id="logout" type="button">Sign out</button>`;
 }
 function fillMenuPanel() { const el = document.querySelector('#menu-panel'); if (el) el.innerHTML = menuPanelHtml(); }
@@ -349,7 +343,7 @@ function navHtml(items, cur) {
   const flush = () => {
     if (!grp) return;
     if (grp.links.length <= 1) out += grp.links.join('');
-    else { const open = !closed.includes(grp.h) || grp.active; out += `<div class="grp${open ? '' : ' closed'}" data-g="${esc(grp.h)}"><button type="button" class="gh" data-grp="${esc(grp.h)}" aria-expanded="${open}"><span class="lbl">${esc(grp.h)}</span>${icon('chev')}</button><div class="gi"><div>${grp.links.join('')}</div></div></div>`; }
+    else { const open = false; out += `<div class="grp${open ? '' : ' closed'}${grp.active ? ' active' : ''}" data-g="${esc(grp.h)}"><button type="button" class="gh" data-grp="${esc(grp.h)}" aria-expanded="${open}"><span class="lbl">${esc(grp.h)}</span>${icon('chev')}</button><div class="gi"><div>${grp.links.join('')}</div></div></div>`; }
     grp = null;
   };
   for (const i of items) {
@@ -376,6 +370,8 @@ function settleNavIndicator() { const end = Date.now() + 420; const tick = () =>
 function onUiClick(e) {
   const t = e.target; if (!t || !t.closest) return;
   const calcKey=t.closest('[data-calc]'); if(calcKey){calcInput(calcKey.dataset.calc);return;}
+  const mobileNav = t.closest('#nav-mobile-toggle');
+  if (mobileNav) { const nav = document.querySelector('#top-main-nav'); if (nav) { const open = nav.classList.toggle('mobile-open'); mobileNav.setAttribute('aria-expanded', String(open)); mobileNav.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation'); } return; }
   const sideToggle = t.closest('#side-toggle');
   if (sideToggle) {
     const side = document.querySelector('.shell');
@@ -491,36 +487,29 @@ function shell(inner) {
   const items = platform ? platformNav() : schoolNav();
   const cur = currentPath();
   const links = navHtml(items, cur);
-  $('#app').innerHTML = `<div class="shell">
-  <aside class="side" aria-label="System navigation">
-    <div class="org">
-      <div class="org-brand">${logoImg('logo', false)}<div class="t lbl"><b>${esc(shownName(state.shown))}</b><span>${esc(platform ? 'Platform owner' : 'Code ' + (state.school?.school_code || ''))}</span></div></div>
-      <button type="button" class="side-toggle" id="side-toggle" aria-expanded="true" aria-label="Collapse navigation" title="Collapse navigation">‹</button>
-    </div>
-    <span class="grip" id="side-grip" title="Drag to move the menu to another edge" aria-hidden="true"></span>
-    <button type="button" class="qs" id="qs-open" title="Search pages">${icon('search')}<span class="lbl">Search pages</span><kbd class="lbl">/</kbd></button>
-    <nav aria-label="Main">${links}</nav>
-    <button type="button" class="pin" id="pin-toggle" aria-pressed="true">${icon('pin')}<span class="lbl">Pinned open</span></button>
-    <div class="me"><button type="button" class="chip" id="menu-open" aria-haspopup="dialog" aria-expanded="false" title="Menu settings and sign out"><span class="avatar">${esc(String(state.me.name || '?').trim().charAt(0).toUpperCase())}</span><span class="lbl"><b>${esc(state.me.name)}</b><small>${esc(platform ? 'Platform owner' : state.me.role)}</small></span></button></div>
-  </aside><main id="main" tabindex="-1"><div class="workspace-tools"><span class="workspace-school">${esc(platform ? 'Platform workspace' : (state.school?.name || 'School workspace'))}</span><div class="workspace-actions"><button type="button" class="tool-btn" id="notice-open">${icon('bell')}Notifications<span class="notice-dot" id="notice-dot" hidden></span></button><button type="button" class="tool-btn" id="help-open">${icon('help')}Help centre</button></div></div>${inner}<p class="legal-foot"><a href="#/privacy">Privacy policy</a><a href="#/terms">Terms and conditions</a></p></main>${tabBarHtml(items, cur)}<div class="menu-panel" id="menu-panel" role="dialog" aria-label="Menu settings" hidden></div><section class="tool-panel" id="notice-panel" role="dialog" aria-label="Notifications" hidden></section><section class="tool-panel help-panel" id="help-panel" role="dialog" aria-label="Help centre" hidden></section></div>`;
-  applyPrefs(); fillMenuPanel(); syncPin();
-  const shellRoot = $('.shell');
-  let sideWasCollapsed = false;
-  try { sideWasCollapsed = localStorage.getItem('sms.sidecollapsed') === '1'; } catch (e) { /* storage unavailable */ }
-  if (shellRoot && sideWasCollapsed) {
-    shellRoot.classList.add('side-collapsed');
-    const toggle = $('#side-toggle');
-    if (toggle) { toggle.setAttribute('aria-expanded', 'false'); toggle.setAttribute('aria-label', 'Expand navigation'); toggle.textContent = '›'; }
-  }
-  placeNavIndicator(true);
-  const nav = $('.side nav'), side = $('.side');
-  if (window.ResizeObserver) new ResizeObserver(() => placeNavIndicator(false)).observe(nav);
-  side.addEventListener('transitionend', (ev) => { if (ev.propertyName === 'width') placeNavIndicator(false); });
+  $('#app').innerHTML = `<div class="shell top-shell">
+    <header class="side topbar" aria-label="System navigation">
+      <div class="org">
+        <a class="org-brand" href="#/" aria-label="Go to dashboard">${logoImg('logo', false)}<span class="t"><b>${esc(shownName(state.shown))}</b><small>${esc(platform ? 'Platform workspace' : (state.school?.name || 'School workspace'))}</small></span></a>
+      </div>
+      <button type="button" class="top-mobile-toggle" id="nav-mobile-toggle" aria-expanded="false" aria-controls="top-main-nav" aria-label="Open navigation">☰</button>
+      <nav id="top-main-nav" aria-label="Main navigation">${links}</nav>
+      <div class="top-actions">
+        <button type="button" class="top-action" id="qs-open" title="Search pages" aria-label="Search pages">${icon('search')}<span>Search</span></button>
+        <button type="button" class="top-action" id="notice-open" title="Notifications" aria-label="Notifications">${icon('bell')}<span class="notice-dot" id="notice-dot" hidden></span></button>
+        <button type="button" class="top-action" id="help-open" title="Help centre" aria-label="Help centre">${icon('help')}</button>
+        <button type="button" class="top-user" id="menu-open" aria-haspopup="dialog" aria-expanded="false" title="Account, appearance and sign out"><span class="avatar">${esc(String(state.me.name || '?').trim().charAt(0).toUpperCase())}</span><span class="top-user-label"><b>${esc(state.me.name)}</b><small>${esc(platform ? 'Platform owner' : state.me.role)}</small></span><span aria-hidden="true">⌄</span></button>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">${inner}<p class="legal-foot"><a href="#/privacy">Privacy policy</a><a href="#/terms">Terms and conditions</a></p></main>
+    <div class="menu-panel" id="menu-panel" role="dialog" aria-label="Account and appearance settings" hidden></div>
+    <section class="tool-panel" id="notice-panel" role="dialog" aria-label="Notifications" hidden></section>
+    <section class="tool-panel help-panel" id="help-panel" role="dialog" aria-label="Help centre" hidden></section>
+  </div>`;
+  applyPrefs(); fillMenuPanel();
+  const nav = $('#top-main-nav');
+  if (nav && window.ResizeObserver) new ResizeObserver(() => placeNavIndicator(false)).observe(nav);
   requestAnimationFrame(() => placeNavIndicator(false));
-
-  // Keep navigation visible by default. User-controlled position, pinning and
-  // slim-rail behaviour are handled by applyPrefs() and the responsive layout.
-
 }
 async function doLogout() { try { await api('POST', '/auth/logout'); } catch (e) { /* ignore */ } state.me = null; state.csrf = null; state.school = null; location.hash = '#/login'; render(); }
 document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#logout')) doLogout(); });
