@@ -234,7 +234,7 @@ function getPrefs() {
   try {
     if (localStorage.getItem('sms.nav-layout-reset-v2') !== '1') {
       const saved = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {};
-      localStorage.setItem('sms.prefs', JSON.stringify({ ...saved, pos: pick(saved.pos, ['left', 'right'], 'left'), align: pick(saved.align, ['start', 'middle', 'end'], 'start'), pinned: false, labels: false }));
+      localStorage.setItem('sms.prefs', JSON.stringify({ ...saved, pos: pick(saved.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(saved.align, ['start', 'middle', 'end'], 'start'), pinned: false, labels: false }));
       localStorage.setItem('sms.nav-layout-reset-v2', '1');
     }
   } catch (e) { /* storage unavailable */ }
