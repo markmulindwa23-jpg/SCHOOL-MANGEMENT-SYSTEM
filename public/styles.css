@@ -2088,3 +2088,19 @@ svg.donut .dn { font-size: 30px; font-weight: 700; fill: currentColor; } svg.don
   .shell > .side { position:relative !important; grid-row:1 !important; grid-column:1 !important; inset:auto !important; transform:none !important; width:auto !important; height:auto !important; max-height:none !important; margin:0 !important; }
   .shell > main { grid-row:2 !important; grid-column:1 !important; width:100% !important; min-width:0 !important; min-height:0 !important; }
 }
+
+
+/* Clear, accessible personal menu settings and theme choices. */
+.menu-panel h4 { margin-top: 19px; margin-bottom: 9px; color: var(--ink); font-size: .76rem; letter-spacing: .07em; }
+.menu-panel .opt { min-height: 62px; border-width: 1px; }
+.menu-panel .opt .ic { width: 21px; height: 21px; }
+.menu-panel .opt[aria-pressed="true"] { box-shadow: 0 0 0 2px color-mix(in srgb, var(--action) 22%, transparent); }
+.menu-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 310px; }
+.menu-preset { min-height: 48px; font-size: 13px; border-radius: 11px; }
+.menu-preset-swatches { flex-basis: 42px; width: 42px; height: 30px; }
+.menu-preset:focus-visible, .menu-panel .opt:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.menu-panel .mp-note { line-height: 1.55; }
+@media (max-width: 420px) {
+  .menu-panel .opts.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .menu-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
