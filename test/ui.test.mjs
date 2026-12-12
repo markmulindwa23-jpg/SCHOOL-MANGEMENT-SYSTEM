@@ -196,7 +196,7 @@ test('UI: Director restyles the whole system from the Appearance page; others ca
 
   const b = await signIn('grace');
   const root = () => b.dom.window.document.documentElement;
-  assert.equal(root().style.getPropertyValue('--brand'), '#2457a7');              // official palette until the Director chooses a look
+  assert.equal(root().style.getPropertyValue('--brand'), '#14795a');              // official palette until the Director chooses a look
   await b.until(() => b.$$('.side nav a').some((a) => a.textContent === 'Appearance'), 'appearance link');
   await b.go('#/appearance'); await b.until(() => b.$('#ap'), 'appearance form');
 
@@ -215,7 +215,7 @@ test('UI: Director restyles the whole system from the Appearance page; others ca
   assert.equal(b.$('#splash').dataset.style, 'corner'); assert.equal(b.$('#splash-name').textContent, 'Hill Portal'); assert.equal(b.$('#splash-tag').textContent, 'Learning together');
 
   // Leaving without saving drops the preview
-  await b.go('#/'); await b.until(() => root().style.getPropertyValue('--brand') === '#2457a7', 'preview dropped');
+  await b.go('#/'); await b.until(() => root().style.getPropertyValue('--brand') === '#14795a', 'preview dropped');
   assert.equal(root().dataset.mode, 'light');
 
   // Saving persists it for the school
@@ -235,10 +235,10 @@ test('UI: Director restyles the whole system from the Appearance page; others ca
   // The public sign-in and opening splash stay on the platform owner's branding,
   // even after the visitor enters a valid school code.
   const out = await browser(env, '#/login'); await out.until(() => out.$('#login'), 'login');
-  assert.equal(out.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#2457a7');
+  assert.equal(out.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#14795a');
   assert.equal(out.$('.school').textContent, 'School Management System');
   const code = out.$('#f-schoolCode'); code.value = 'HILL1234'; code.dispatchEvent(new out.dom.window.Event('change', { bubbles: true }));
-  assert.equal(out.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#2457a7');
+  assert.equal(out.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#14795a');
 
   // Reset puts the default back
   await b.until(() => b.$('#apreset'), 'reset button'); b.click(b.$('#apreset'));
@@ -279,7 +279,7 @@ test('UI: platform controls public sign-in; school branding appears after login'
   assert.equal(b.$('.hero .eyebrow').textContent, 'Platform welcome'); assert.ok(b.$('.hero img').src.startsWith('data:image/png'));
   assert.equal(b.$('.school').textContent, 'School Platform'); assert.equal(b.$('.signin .links a[target=_blank]').href, 'https://platform.example.org/');
   assert.equal(b.$('.signin .links a[target=_blank]').rel, 'noopener noreferrer');
-  assert.equal(b.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#2457a7');
+  assert.equal(b.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#14795a');
   // password eye
   b.click(b.$('[data-eye]')); assert.equal(b.$('#f-password').type, 'text'); b.click(b.$('[data-eye]')); assert.equal(b.$('#f-password').type, 'password');
   // quick theme switch is personal to this device

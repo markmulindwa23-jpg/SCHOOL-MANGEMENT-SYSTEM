@@ -25,8 +25,8 @@ const LABELS = { name: 'System name', tagline: 'Tagline', motto: 'Motto', loginT
 export const DEFAULT_THEME = Object.freeze({
   name: '', tagline: '', motto: '', loginTitle: '', loginHighlight: '', loginText: '', website: '', loginImage: null,
   mode: 'light', font: 'system', radius: 'soft', density: 'comfortable',
-  primary: '#2457a7', accent: '#2878c7', sidebar: '#142d4e',
-  splashStyle: 'centered', splashSeconds: 1, splashBg: '#142d4e',
+  primary: '#14795a', accent: '#d4782c', sidebar: '#ffffff',
+  splashStyle: 'centered', splashSeconds: 1, splashBg: '#101713',
   logo: null,
 });
 const PLATFORM_NAME = 'School Management System';

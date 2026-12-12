@@ -310,11 +310,11 @@ test('APPEARANCE: only the Director changes school branding; public sign-in rema
 
   // Public sign-in always receives the platform owner's theme, even when a school code is supplied.
   const pub = await client(w.env).get(`/api/public/theme?schoolCode=${w.a.code.toLowerCase()}`);
-  assert.equal(pub.status, 200); assert.equal(pub.json.theme.primary, '#2457a7');
+  assert.equal(pub.status, 200); assert.equal(pub.json.theme.primary, '#14795a');
   assert.equal(pub.json.fallbackName, 'School Management System');
   assert.ok(!JSON.stringify(pub.json).includes('hash'));
   const unknown = await client(w.env).get('/api/public/theme?schoolCode=NOPE0000');
-  assert.equal(unknown.json.fallbackName, 'School Management System'); assert.equal(unknown.json.theme.primary, '#2457a7');
+  assert.equal(unknown.json.fallbackName, 'School Management System'); assert.equal(unknown.json.theme.primary, '#14795a');
   // A pending school's look is not exposed
   const reg = await client(w.env).post('/api/public/register-school', { schoolName: 'Gamma Primary', directorName: 'G', directorUsername: 'dirg', directorPassword: PW, planCode: 'trial' });
   assert.equal((await client(w.env).get(`/api/public/theme?schoolCode=${reg.json.schoolCode}`)).json.fallbackName, 'School Management System');
@@ -336,7 +336,7 @@ test('APPEARANCE: platform owner controls the platform default; schools cannot',
   const pub = (await client(w.env).get('/api/public/theme')).json;
   assert.equal(pub.theme.name, 'Platform Hub'); assert.equal(pub.theme.primary, '#5b2a6e');
   // a school's own look is not changed by the platform default
-  assert.equal((await w.a.dir.get('/api/school/theme')).json.theme.primary, '#2457a7');
+  assert.equal((await w.a.dir.get('/api/school/theme')).json.theme.primary, '#14795a');
   assert.equal((await w.owner.call('DELETE', '/api/platform/theme')).json.isCustom, false);
 });
 
