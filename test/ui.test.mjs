@@ -68,31 +68,26 @@ test('UI: owner approves a school, director sets up and runs the bursar workflow
   b.set('#f-password', PW); b.submit('#login');
   await b.until(() => b.text().includes('Finish setting up your school'), 'dashboard with setup notice');
 
-  // Navigation stays visible and respects the user's position/pinning choices.
-  assert.ok(b.$('.shell > .side'), 'navigation sidebar is rendered');
-  assert.equal(b.$('.shell').classList.contains('side-auto-hidden'), false, 'navigation is not forcibly auto-hidden');
+  // Navigation is a compact static dock, with no pin or hover-to-expand control.
+  assert.ok(b.$('.shell > .side'), 'navigation dock is rendered');
+  assert.equal(b.$('.shell').classList.contains('side-auto-hidden'), false, 'navigation is never auto-hidden');
   assert.equal(b.$('.shell').dataset.pos, 'left', 'navigation starts on the left');
-  assert.equal(b.$('.shell').dataset.pin, '0', 'compact navigation is unpinned by default');
-  assert.equal(b.$('.shell').dataset.labels, '0', 'compact navigation hides labels until expanded');
-  assert.equal(b.$('.shell').dataset.slim, '1', 'navigation starts as an icon rail');
+  assert.equal(b.$('.shell').dataset.labels, '0', 'dock starts icon-only');
+  assert.equal(b.$('.shell').dataset.slim, '1', 'navigation starts compact');
   b.click(b.$('#menu-open'));
   await b.until(() => !b.$('#menu-panel').hidden, 'navigation settings panel');
   b.click(b.$('#menu-panel [data-pref="pos"][data-val="right"]'));
   assert.equal(b.$('.shell').dataset.pos, 'right', 'right positioning preference applies');
-  const pin = b.$('#menu-panel input[data-pref="pinned"]');
-  assert.equal(pin.checked, false, 'compact navigation is unpinned by default');
-  b.click(pin);
-  assert.equal(b.$('.shell').dataset.pin, '1', 'pinning keeps the navigation open');
-  assert.equal(b.$('.shell').dataset.slim, '1', 'the rail remains compact while labels are hidden');
   const showLabels = b.$('#menu-panel input[data-pref="labels"]');
-  b.click(showLabels);
+  assert.ok(showLabels, 'labels preference is available');
+  showLabels.checked = true;
+  showLabels.dispatchEvent(new b.dom.window.Event('change', { bubbles: true }));
   assert.equal(b.$('.shell').dataset.labels, '1', 'labels can be enabled independently');
-  assert.equal(b.$('.shell').dataset.slim, '0', 'pinned navigation with labels is expanded');
-  b.click(pin);
-  assert.equal(b.$('.shell').dataset.pin, '0', 'unpinned navigation preference applies');
-  assert.equal(b.$('.shell').dataset.slim, '1', 'unpinned navigation uses compact rail');
+  assert.equal(b.$('.shell').dataset.slim, '0', 'labels widen the dock without hover expansion');
   b.click(b.$('#menu-panel [data-pref="pos"][data-val="left"]'));
-  b.click(b.$('#menu-panel input[data-pref="pinned"]'));
+  showLabels.checked = false;
+  showLabels.dispatchEvent(new b.dom.window.Event('change', { bubbles: true }));
+  assert.equal(b.$('.shell').dataset.slim, '1', 'icon-only dock stays compact');
   b.click(b.$('#menu-open'));
 
   // Setup: class, year, term
@@ -316,8 +311,7 @@ test('UI: personal menu panel moves, slims and themes the menu for this device o
   b.click(b.$('[data-pref=pos][data-val=left]')); b.click(b.$('[data-pref=align][data-val=end]')); assert.equal(shell.dataset.align, 'end');
   const labels = b.$('input[data-pref=labels]'); labels.checked = false; labels.dispatchEvent(new b.dom.window.Event('change', { bubbles: true }));
   assert.equal(shell.dataset.slim, '1'); assert.equal(ls().labels, false);
-  const pinned = b.$('input[data-pref=pinned]'); pinned.checked = false; pinned.dispatchEvent(new b.dom.window.Event('change', { bubbles: true }));
-  assert.equal(shell.dataset.pin, '0');
+  assert.equal(b.$('input[data-pref=pinned]'), null, 'static dock has no pin/expand toggle');
   b.click(b.$('[data-pref=mode][data-val=dark]')); assert.equal(b.dom.window.document.documentElement.dataset.mode, 'dark');
   // survives navigating, and the school's saved look is not changed
   await b.go('#/students'); await b.until(() => b.$('#main h1'), 'page');
