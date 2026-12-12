@@ -1875,3 +1875,15 @@ html:root[data-ui="dark"] #lgx.lx .lx-go{color:#0c120f}
 .lk-scale #lgx.lx .lx-art{min-height:0;height:800px}
 .lk-scale #lgx.lx .lx-pane{min-height:0;height:800px}
 @media (max-width: 860px) { #lgx.lx { grid-template-columns: 1fr; } #lgx.lx .lx-art { min-height: 34vh; } }
+
+/* ---------- Dock look from the Bursar system: rounded glass panel, 44px items, solid green active item ---------- */
+.shell { --rail: 68px; --full: 236px; }
+.shell .side { border-radius: 26px; padding-top: 10px; padding-bottom: 10px; border: 1px solid color-mix(in srgb, var(--line) 75%, transparent); background: color-mix(in srgb, var(--side) 80%, transparent); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); box-shadow: 0 22px 56px rgba(8, 22, 16, .24), 0 1px 0 rgba(255, 255, 255, .55) inset; }
+html[data-mode="dark"] .shell .side { box-shadow: 0 22px 56px rgba(0, 0, 0, .5), 0 1px 0 rgba(255, 255, 255, .06) inset; }
+.shell .side .org { padding: 6px 8px; font-weight: 700; font-size: 15px; }
+.shell .side nav a { display: flex; align-items: center; gap: 12px; height: 44px; min-width: 44px; padding: 0 12px; border-radius: 16px; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.shell .side nav a svg { width: 21px; height: 21px; stroke-width: 1.7; }
+.shell .side nav a:not([aria-current="page"]):hover { transform: translateY(-1px); }
+.shell .side nav a[aria-current="page"] { background: linear-gradient(135deg, var(--nav-active), color-mix(in srgb, var(--nav-active) 68%, #000)); color: #fff; font-weight: 600; box-shadow: 0 10px 22px color-mix(in srgb, var(--nav-active) 38%, transparent); }
+.shell .side nav .gh, .shell .side nav h4 { font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+@media (prefers-reduced-motion: reduce) { .shell .side nav a { transition: none; transform: none; } }
