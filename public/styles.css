@@ -2253,3 +2253,12 @@ svg.donut .dn { font-size: 30px; font-weight: 700; fill: currentColor; } svg.don
   .top-user { min-width: 38px; padding: 3px; justify-content: center; }
   .top-shell > main { padding-inline: 12px !important; }
 }
+
+/* Topbar must ignore the former dock's collapsed/label preferences. */
+.top-shell[data-slim="1"] .topbar .org .t,
+.top-shell[data-slim="1"] #top-main-nav .lbl,
+.top-shell[data-slim="0"] .topbar .org .t,
+.top-shell[data-slim="0"] #top-main-nav .lbl { display: initial !important; }
+.top-shell[data-slim="1"] #top-main-nav > a,
+.top-shell[data-slim="1"] #top-main-nav .gi a { justify-content: flex-start !important; }
+.top-shell .topbar .org .t { display: grid !important; }
