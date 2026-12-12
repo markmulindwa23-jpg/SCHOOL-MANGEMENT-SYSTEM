@@ -2040,7 +2040,7 @@ svg.donut .dn { font-size: 30px; font-weight: 700; fill: currentColor; } svg.don
 @media (min-width:861px) {
   .shell {
     display:grid !important;
-    grid-template-columns:var(--sms-nav-width,76px) minmax(0,1fr) !important;
+    grid-template-columns:var(--sms-nav-width,84px) minmax(0,1fr) !important;
     grid-auto-flow:row;
     align-items:start;
     gap:16px !important;
@@ -2049,8 +2049,8 @@ svg.donut .dn { font-size: 30px; font-weight: 700; fill: currentColor; } svg.don
     padding:14px !important;
     box-sizing:border-box;
   }
-  .shell[data-slim="0"] { --sms-nav-width:240px; }
-  .shell[data-pos="right"] { grid-template-columns:minmax(0,1fr) var(--sms-nav-width,76px) !important; }
+  .shell[data-slim="0"] { --sms-nav-width:256px; }
+  .shell[data-pos="right"] { grid-template-columns:minmax(0,1fr) var(--sms-nav-width,84px) !important; }
   .shell > .side {
     grid-row:1 !important;
     grid-column:1 !important;
