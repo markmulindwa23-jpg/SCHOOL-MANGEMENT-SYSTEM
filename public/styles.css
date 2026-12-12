@@ -2584,3 +2584,62 @@ body.route-loading .route-progress { opacity:1; animation:route-progress 1.15s e
   .shell.reference-shell .reference-side #top-main-nav.mobile-open .lbl,
   .shell.reference-shell .reference-side #top-main-nav .lbl { display:inline !important; }
 }
+
+
+/* Practical school-software finish: restrained colour, no decorative AI effects. */
+:root {
+  --ground:#f5f5f4; --panel:#fff; --soft:#f3f4f2; --line:#e8eae7;
+  --ink:#202522; --muted:#777f79; --brand:#8fce68; --accent:#245244;
+  --action:#8fce68; --action-hover:#7fbd59; --on-action:#17251d;
+  --side:#fff; --on-side:#202522; --side-label:#858c87;
+  --nav-hover:#f3f4f2; --nav-active:#eff1ee; --on-nav-active:#202522;
+}
+.shell.reference-shell .reference-side,
+.shell .side {
+  background:#fff !important;
+  border:1px solid #e9ebe8 !important;
+  box-shadow:none !important;
+  -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
+}
+.shell.reference-shell .reference-side nav a,
+.shell .side nav a {
+  transition:background-color .12s ease,color .12s ease !important;
+  transform:none !important;
+}
+.shell.reference-shell .reference-side nav a[aria-current="page"],
+.shell .side nav a[aria-current="page"] {
+  background:#eff1ee !important;
+  color:#202522 !important;
+  box-shadow:none !important;
+  font-weight:600;
+}
+.shell.reference-shell .reference-side nav a[aria-current="page"]::before,
+.shell .side nav a[aria-current="page"]::before { display:none !important; }
+.shell.reference-shell .reference-side nav a[aria-current="page"]::after,
+.shell .side nav a[aria-current="page"]::after { animation:none !important; background:none !important; }
+.shell.reference-shell .panel,
+.shell.reference-shell .facts div,
+.shell.reference-shell .table-wrap {
+  box-shadow:none !important;
+  border-color:#e9ebe8 !important;
+}
+.shell.reference-shell .panel { border-radius:22px !important; }
+.shell.reference-shell .facts div { border-radius:22px !important; }
+.shell.reference-shell .btn:not(.alt):not(.danger) {
+  background:#8fce68 !important; border-color:#8fce68 !important;
+  color:#17251d !important; box-shadow:none !important;
+}
+.shell.reference-shell .btn:not(.alt):not(.danger):hover {
+  background:#7fbd59 !important; transform:none !important;
+}
+.shell.reference-shell .head h1 { letter-spacing:-.02em !important; }
+.shell.reference-shell * { text-shadow:none !important; }
+.shell.reference-shell .route-progress {
+  background:#245244 !important; height:2px !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell.reference-shell *, .shell.reference-shell *::before, .shell.reference-shell *::after {
+    animation:none !important; transition:none !important; scroll-behavior:auto !important;
+  }
+}
