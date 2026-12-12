@@ -1911,3 +1911,111 @@ svg.donut .dn { font-size: 30px; font-weight: 700; fill: currentColor; } svg.don
 .dleg { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; } .dleg li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .dleg small { color: var(--muted); }
 .sq { display: inline-block; width: 10px; height: 10px; border-radius: 3px; } .sq.inc { background: var(--brand); } .sq.exp { background: var(--accent, #d4782c); }
 @media (max-width: 900px) { .dash-main { grid-template-columns: 1fr; } }
+
+
+/* =========================================================
+   Layout recovery: keep the navigation rail and workspace
+   in the same desktop grid. Earlier dock rules made the
+   sidebar sticky in normal flow while the shell was block,
+   pushing the workspace below the full-height sidebar.
+   ========================================================= */
+@media (min-width: 861px) {
+  .shell {
+    display: grid !important;
+    grid-template-columns: var(--sms-nav-width, 76px) minmax(0, 1fr) !important;
+    align-items: start;
+    gap: 16px;
+    min-height: 100vh;
+    padding: 14px;
+  }
+  .shell[data-slim="0"] { --sms-nav-width: 248px; }
+  .shell[data-pos="right"] {
+    grid-template-columns: minmax(0, 1fr) var(--sms-nav-width, 76px) !important;
+  }
+  .shell:not([data-pos="right"]) > .side {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .shell:not([data-pos="right"]) > main {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .shell[data-pos="right"] > .side {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .shell[data-pos="right"] > main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .shell > .side {
+    position: sticky !important;
+    inset: auto !important;
+    top: 14px !important;
+    transform: none !important;
+    width: auto !important;
+    height: calc(100vh - 28px) !important;
+    max-height: calc(100vh - 28px) !important;
+    min-height: 0;
+    margin: 0;
+    align-self: start;
+    overflow: hidden;
+  }
+  .shell[data-slim="1"] .side .org {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .shell[data-slim="1"] .side .org .t,
+  .shell[data-slim="1"] .side nav .lbl,
+  .shell[data-slim="1"] .side .me .lbl {
+    display: none !important;
+  }
+  .shell[data-slim="1"] .side nav .gh {
+    display: none !important;
+  }
+  .shell[data-slim="1"] .side nav > a,
+  .shell[data-slim="1"] .side nav .gi a {
+    justify-content: center;
+    padding-inline: 8px;
+  }
+  .shell[data-slim="1"] .side .chip {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .shell > main {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    min-height: calc(100vh - 28px);
+    margin: 0;
+    padding: 22px clamp(16px, 2.2vw, 32px) 56px;
+    align-self: start;
+  }
+}
+@media (max-width: 860px) {
+  .shell, .shell.side-collapsed {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 0;
+    padding: 0;
+  }
+  .shell > .side {
+    position: relative !important;
+    inset: auto !important;
+    transform: none !important;
+    grid-column: 1;
+    grid-row: 1;
+    width: auto !important;
+    height: auto !important;
+    max-height: none !important;
+    min-height: 0;
+    margin: 0;
+  }
+  .shell > main {
+    grid-column: 1;
+    grid-row: 2;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+  }
+}
