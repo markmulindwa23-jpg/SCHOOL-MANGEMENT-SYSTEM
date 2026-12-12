@@ -85,8 +85,9 @@ test('UI: owner approves a school, director sets up and runs the bursar workflow
   assert.equal(b.$('.shell').dataset.labels, '1', 'labels can be enabled independently');
   assert.equal(b.$('.shell').dataset.slim, '0', 'labels widen the dock without hover expansion');
   b.click(b.$('#menu-panel [data-pref="pos"][data-val="left"]'));
-  showLabels.checked = false;
-  showLabels.dispatchEvent(new b.dom.window.Event('change', { bubbles: true }));
+  const hideLabels = b.$('#menu-panel input[data-pref="labels"]');
+  hideLabels.checked = false;
+  hideLabels.dispatchEvent(new b.dom.window.Event('change', { bubbles: true }));
   assert.equal(b.$('.shell').dataset.slim, '1', 'icon-only dock stays compact');
   b.click(b.$('#menu-open'));
 
