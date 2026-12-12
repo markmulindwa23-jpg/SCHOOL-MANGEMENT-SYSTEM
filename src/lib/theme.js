@@ -27,6 +27,7 @@ export const DEFAULT_THEME = Object.freeze({
   mode: 'light', font: 'system', radius: 'soft', density: 'comfortable',
   primary: '#14795a', accent: '#d4782c', sidebar: '#ffffff',
   splashStyle: 'centered', splashSeconds: 1, splashBg: '#101713',
+  loadingTitle: '', loadingText: '', loadingBg: '#101713', loadingAccent: '#4cc59a',
   logo: null,
 });
 const PLATFORM_NAME = 'School Management System';
