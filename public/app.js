@@ -186,7 +186,17 @@ function playSplash(seconds, ready) {
     Promise.all([new Promise((r) => setTimeout(r, seconds * 1000)), Promise.resolve(ready).catch(() => {})]).then(end);
   });
 }
-function showSystemLoader(raw) {\n  const el = $('#system-loader'); if (!el) return;\n  const t = cleanTheme(raw || state.theme || DEFAULT_THEME);\n  el.style.setProperty('--loader-bg', t.loadingBg); el.style.setProperty('--loader-accent', t.loadingAccent);\n  $('#system-loader-title').textContent = t.loadingTitle || shownName(t);\n  $('#system-loader-text').textContent = t.loadingText || 'Preparing your school workspace…';\n  const logo = $('#system-loader-logo');\n  if (logo) { logo.src = t.logo || 'assets/scholarlink-logo.svg'; logo.hidden = false; }\n  el.hidden = false; document.body.classList.add('system-loading');\n}\nfunction hideSystemLoader() { const el = $('#system-loader'); if (el) el.hidden = true; document.body.classList.remove('system-loading'); }\nfunction readCache() { try { const c = JSON.parse(localStorage.getItem('sms.theme') || 'null'); return c && c.theme ? c : null; } catch (e) { return null; } }
+function showSystemLoader(raw) {
+  const el = $('#system-loader'); if (!el) return;
+  const t = cleanTheme(raw || state.theme || DEFAULT_THEME);
+  el.style.setProperty('--loader-bg', t.loadingBg); el.style.setProperty('--loader-accent', t.loadingAccent);
+  $('#system-loader-title').textContent = t.loadingTitle || shownName(t);
+  $('#system-loader-text').textContent = t.loadingText || 'Preparing your school workspace…';
+  const logo = $('#system-loader-logo');
+  if (logo) { logo.src = t.logo || 'assets/scholarlink-logo.svg'; logo.hidden = false; }
+  el.hidden = false; document.body.classList.add('system-loading');
+}
+function hideSystemLoader() { const el = $('#system-loader'); if (el) el.hidden = true; document.body.classList.remove('system-loading'); }\nfunction readCache() { try { const c = JSON.parse(localStorage.getItem('sms.theme') || 'null'); return c && c.theme ? c : null; } catch (e) { return null; } }
 function setTheme(res, remember, updateSplash = true) {
   state.theme = cleanTheme(res.theme); state.fallbackName = res.fallbackName || 'School Management System';
   applyTheme(state.theme, updateSplash);
@@ -1059,6 +1069,12 @@ async function appearancePage() {
       ${select('Splash screen shows for', 'splashSeconds', opts([[0, 'Do not show'], [1, '1 second'], [2, '2 seconds'], [3, '3 seconds'], [5, '5 seconds']]))}
       ${field('Splash background', 'splashBg', 'type="color"')}
     </div>
+    <div class="panel"><h2>System loading screen</h2><p class="muted">Shown while the school dashboard is preparing after sign-in. The school Director controls this screen.</p><div class="grid">
+      ${field('Loading screen title', 'loadingTitle', `maxlength="80" value="${esc(saved.loadingTitle)}"`, 'Empty uses the school name')}
+      ${field('Loading message', 'loadingText', `maxlength="160" value="${esc(saved.loadingText)}" placeholder="Preparing your school workspace…"`)}
+      ${field('Loading background', 'loadingBg', 'type="color"')}
+      ${field('Loading accent', 'loadingAccent', 'type="color"')}
+    </div><p class="muted">The school logo above is reused on the loading screen.</p></div>
     <div class="field"><label for="f-logofile">Logo</label><div class="logo-row"><span id="logoprev"></span><input id="f-logofile" type="file" accept="image/png,image/jpeg,image/webp" style="width:auto"><button type="button" class="btn alt" id="logoclear">Remove logo</button></div><small>PNG, JPEG or WebP. It is resized to fit. Shown on the splash screen, sign-in pages and the menu.</small></div></div>
     <div class="panel"><h2>Sign-in page</h2><div class="grid">
       ${field('Motto', 'motto', `maxlength="40" value="${esc(saved.motto)}"`, 'Small line above the headline, for example your school motto')}
@@ -1442,7 +1458,9 @@ async function renderNow() {
       if (!needFor[path] || can(needFor[path])) fn = schoolRoutes[path];
     }
     if (!fn) { shell(pageHead('Page not available', '') + `<div class="panel">${empty('You cannot open this page', 'It does not exist, or your account does not have access. Use the menu to continue.')}</div>`); return; }
-    await fn();
+    const showLoader = state.me.type === 'school' && path === '/';
+    if (showLoader) showSystemLoader(state.theme);
+    try { await fn(); } finally { if (showLoader) hideSystemLoader(); }
     const main = $('#main'); if (main) main.focus({ preventScroll: true });
   } catch (e) {
     if (e.status === 401) return;
