@@ -748,7 +748,7 @@ function kpiHtml(s, ms) {
 }
 
 async function dashboard() {
-  let facts = '', recent = '', setup = '', chart = '', analytics = '', sparkMonths = null, donut = '';
+  let facts = '', recent = '', setup = '', chart = '', analytics = '', sparkMonths = null, donut = '', dashData = null;
   const q = query();
   const [classes, terms] = await Promise.all([
     can('students.read') ? api('GET', '/school/classes').catch(() => ({ classes: [{}] })) : { classes: [{}] },
@@ -764,7 +764,7 @@ async function dashboard() {
     try {
       const params = new URLSearchParams();
       for (const k of ['classId','yearId','termId']) if (q.get(k)) params.set(k,q.get(k));
-      const d = await api('GET','/finance/reports/dashboard'+(params.toString()?'?'+params:''));
+      const d = dashData = await api('GET','/finance/reports/dashboard'+(params.toString()?'?'+params:''));
       const opt = (items, value, label) => items.map(x=>'<option value="'+esc(x[value])+'">'+esc(label(x))+'</option>').join('');
       const months = d.collections, maxCollection = Math.max(1,...months.map(x=>x.amountMinor));
       const maxBalance = Math.max(1,...d.balances.map(x=>x.amountMinor));
@@ -796,6 +796,7 @@ const curTerm = (terms.terms || []).find((t) => t.is_current) || (terms.terms ||
   document.querySelectorAll('[data-receipt]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); receiptDialog(a.dataset.receipt); }));
   const filter = $('#graph-filter');
   if (filter) {
+    const d = dashData;
     $('#graph-year').value = q.get('yearId') || d.selected.yearId || '';
     $('#graph-term').value = q.get('termId') || '';
     $('#graph-class').value = q.get('classId') || '';
