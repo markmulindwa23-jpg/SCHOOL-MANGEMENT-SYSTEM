@@ -311,8 +311,7 @@ test('UI: personal menu panel moves, slims and themes the menu for this device o
   b.click(b.$('#menu-open')); assert.equal(panel.hidden, false); assert.equal(b.$('#menu-open').getAttribute('aria-expanded'), 'true');
   assert.ok(panel.textContent.includes('Grace Namuli'));
   b.click(b.$('[data-pref=pos][data-val=right]')); assert.equal(shell.dataset.pos, 'right'); assert.equal(ls().pos, 'right');
-  b.click(b.$('[data-pref=pos][data-val=top]')); assert.equal(shell.dataset.pos, 'top');
-  assert.ok(b.$$('#menu-panel [data-pref=align]')[0].textContent.includes('Left'));          // edge labels follow the position
+  assert.ok(!b.$('[data-pref=pos][data-val=top]') && !b.$('[data-pref=pos][data-val=bottom]'));   // the menu is only ever a side panel
   b.click(b.$('[data-pref=pos][data-val=left]')); b.click(b.$('[data-pref=align][data-val=end]')); assert.equal(shell.dataset.align, 'end');
   const labels = b.$('input[data-pref=labels]'); labels.checked = false; labels.dispatchEvent(new b.dom.window.Event('change', { bubbles: true }));
   assert.equal(shell.dataset.slim, '1'); assert.equal(ls().labels, false);

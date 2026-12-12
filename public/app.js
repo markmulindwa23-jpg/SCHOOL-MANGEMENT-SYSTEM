@@ -217,12 +217,12 @@ function getPrefs() {
   try {
     if (localStorage.getItem('sms.nav-layout-reset-v2') !== '1') {
       const saved = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {};
-      localStorage.setItem('sms.prefs', JSON.stringify({ ...saved, pos: pick(saved.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(saved.align, ['start', 'middle', 'end'], 'start'), pinned: false, labels: false }));
+      localStorage.setItem('sms.prefs', JSON.stringify({ ...saved, pos: pick(saved.pos, ['left', 'right'], 'left'), align: pick(saved.align, ['start', 'middle', 'end'], 'start'), pinned: false, labels: false }));
       localStorage.setItem('sms.nav-layout-reset-v2', '1');
     }
   } catch (e) { /* storage unavailable */ }
   let p = {}; try { p = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {}; } catch (e) { p = {}; }
-  return { pos: pick(p.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(p.align, ['start', 'middle', 'end'], 'middle'), pinned: p.pinned !== false, labels: p.labels !== false, mode: pick(p.mode, ['light', 'dark', 'glass', 'auto'], null), preset: PRESETS.some((x) => x.id === p.preset) ? p.preset : '' };
+  return { pos: pick(p.pos, ['left', 'right'], 'left'), align: pick(p.align, ['start', 'middle', 'end'], 'middle'), pinned: p.pinned !== false, labels: p.labels !== false, mode: pick(p.mode, ['light', 'dark', 'glass', 'auto'], null), preset: PRESETS.some((x) => x.id === p.preset) ? p.preset : '' };
 }
 function setPref(k, v) {
   const p = { ...getPrefs(), [k]: v };
@@ -248,7 +248,7 @@ function menuPanelHtml() {
   const ends = bar ? ['Left', 'Middle', 'Right'] : ['Top', 'Middle', 'Bottom'];
   const me = state.me || {}, role = me.type === 'platform' ? 'Platform owner' : me.role || '';
   return `<div class="mp-head"><span class="avatar">${esc(String(me.name || '?').trim().charAt(0).toUpperCase())}</span><div><b>${esc(me.name || '')}</b><small>${esc(role)}</small></div></div>
-    <h4>Pin the menu to</h4><div class="opts four">${[['left', 'Left', 'pleft'], ['right', 'Right', 'pright'], ['top', 'Top', 'ptop'], ['bottom', 'Bottom', 'pbottom']].map(([v, l, i]) => opt('pos', v, l, i, p.pos === v)).join('')}</div>
+    <h4>Pin the menu to</h4><div class="opts" style="--n: 2">${[['left', 'Left', 'pleft'], ['right', 'Right', 'pright']].map(([v, l, i]) => opt('pos', v, l, i, p.pos === v)).join('')}</div>
     <h4>Place along the edge</h4><div class="opts three">${['start', 'middle', 'end'].map((v, i) => opt('align', v, ends[i], '', p.align === v)).join('')}</div>
     <h4>Behaviour</h4>
     <label class="sw"><span><b>Keep the menu pinned open</b><small>Off: the menu slims down and opens when you point at it</small></span><input type="checkbox" role="switch" data-pref="pinned" ${p.pinned ? 'checked' : ''}></label>
@@ -461,8 +461,8 @@ document.addEventListener('pointerdown', (e) => {
   e.preventDefault(); g.setPointerCapture(e.pointerId); g.classList.add('drag');
   const up = (ev) => {
     g.classList.remove('drag'); g.removeEventListener('pointerup', up);
-    const x = ev.clientX / window.innerWidth, y = ev.clientY / window.innerHeight, d = { left: x, right: 1 - x, top: y, bottom: 1 - y };
-    const pos = Object.keys(d).sort((p, q) => d[p] - d[q])[0], f = pos === 'left' || pos === 'right' ? y : x;
+    const x = ev.clientX / window.innerWidth, y = ev.clientY / window.innerHeight;
+    const pos = x < 0.5 ? 'left' : 'right', f = y;
     setPref('pos', pos); setPref('align', f < 0.33 ? 'start' : f > 0.66 ? 'end' : 'middle'); fillMenuPanel();
   };
   g.addEventListener('pointerup', up);
@@ -1497,5 +1497,8 @@ state.theme = cleanTheme(DEFAULT_THEME); state.fallbackName = 'School Management
 applyTheme(state.theme);
 fillSplash(state.theme);
 const ready = boot().then(render);
-playSplash(state.theme.splashSeconds, ready);
+// The splash plays once per browser session; later loads (a refresh, or the page reloading after sign-in) go straight in.
+let splashSecs = state.theme.splashSeconds;
+try { if (sessionStorage.getItem('sms.splash-seen') === '1') splashSecs = 0; else sessionStorage.setItem('sms.splash-seen', '1'); } catch (e) { /* storage unavailable */ }
+playSplash(splashSecs, ready);
 })();
