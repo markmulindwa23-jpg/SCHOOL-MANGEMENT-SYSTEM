@@ -2262,3 +2262,150 @@ svg.donut .dn { font-size: 30px; font-weight: 700; fill: currentColor; } svg.don
 .top-shell[data-slim="1"] #top-main-nav > a,
 .top-shell[data-slim="1"] #top-main-nav .gi a { justify-content: flex-start !important; }
 .top-shell .topbar .org .t { display: grid !important; }
+
+
+/* =========================================================
+   Reference dashboard layout: rounded header + left menu +
+   spacious workspace, adapted for the school system.
+   ========================================================= */
+.reference-shell {
+  display:grid !important;
+  grid-template-columns:280px minmax(0,1fr) !important;
+  grid-template-rows:76px minmax(0,1fr) !important;
+  gap:12px 16px !important;
+  min-height:100vh;
+  padding:14px 24px 20px !important;
+  background:var(--ground);
+  box-sizing:border-box;
+}
+.reference-shell > .reference-topbar {
+  grid-column:1 / -1 !important;
+  grid-row:1 !important;
+  display:flex !important;
+  align-items:center !important;
+  gap:22px !important;
+  position:sticky !important;
+  top:10px !important;
+  z-index:50 !important;
+  width:100% !important;
+  min-width:0;
+  min-height:64px !important;
+  height:auto !important;
+  max-height:none !important;
+  margin:0 !important;
+  padding:10px 22px !important;
+  border:1px solid color-mix(in srgb,var(--ink) 4%,transparent) !important;
+  border-radius:28px !important;
+  background:var(--panel) !important;
+  color:var(--ink) !important;
+  box-shadow:0 4px 22px rgba(18,38,30,.035) !important;
+  overflow:visible !important;
+}
+.reference-topbar .org { flex:0 1 280px; min-width:0; padding:0 !important; border:0 !important; }
+.reference-topbar .org-brand { display:flex; align-items:center; gap:12px; min-width:0; text-decoration:none; color:var(--ink); }
+.reference-topbar .org-brand .logo { width:42px; height:42px; object-fit:contain; border-radius:50%; background:var(--soft); padding:3px; }
+.reference-topbar .org-brand .t { display:grid; min-width:0; gap:2px; }
+.reference-topbar .org-brand .t b { max-width:230px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:17px; letter-spacing:-.025em; }
+.reference-topbar .org-brand .t small { color:var(--muted); font-size:11px; }
+.reference-search { display:flex; align-items:center; gap:10px; flex:1 1 340px; max-width:460px; min-width:100px; height:44px; margin-left:auto; padding:0 14px; border:1px solid transparent; border-radius:24px; background:var(--soft); color:var(--muted); font-size:14px; cursor:pointer; }
+.reference-search:hover { border-color:var(--line); background:var(--hover); }
+.reference-search button { display:grid; place-items:center; padding:0; border:0; background:none; color:var(--muted); cursor:pointer; }
+.reference-search .ic { width:18px; height:18px; }
+.reference-search kbd { margin-left:auto; padding:3px 7px; border:1px solid var(--line); border-radius:6px; background:var(--panel); color:var(--muted); font:11px var(--font); }
+.reference-topbar .top-actions { gap:8px; }
+.reference-topbar .top-action { width:42px; height:42px; border:0; border-radius:50%; background:var(--soft); }
+.reference-topbar .top-user { min-height:44px; padding:5px 12px 5px 6px; border:0; border-radius:24px; background:var(--soft); }
+.reference-topbar .top-user .avatar { width:34px; height:34px; border-radius:50%; }
+.reference-side {
+  grid-column:1 !important; grid-row:2 !important;
+  position:sticky !important; top:102px !important; align-self:start;
+  display:flex !important; flex-direction:column !important;
+  width:100% !important; height:calc(100vh - 124px) !important;
+  max-height:calc(100vh - 124px) !important; min-height:420px;
+  margin:0 !important; padding:20px 14px 14px !important;
+  border:1px solid color-mix(in srgb,var(--ink) 4%,transparent) !important;
+  border-radius:28px !important; background:var(--panel) !important;
+  box-shadow:0 4px 22px rgba(18,38,30,.025) !important; overflow:hidden !important;
+}
+.reference-menu-caption { display:flex; align-items:center; gap:8px; padding:2px 10px 12px; color:var(--muted); font-size:13px; }
+.reference-side #top-main-nav {
+  display:flex !important; flex:1 1 auto; flex-direction:column !important;
+  align-items:stretch !important; justify-content:flex-start !important;
+  min-height:0; overflow-y:auto !important; overflow-x:hidden !important;
+  padding:0 2px 12px !important; gap:3px; border:0 !important;
+  border-radius:0 !important; background:transparent !important;
+}
+.reference-side #top-main-nav > a, .reference-side #top-main-nav .grp > .gh {
+  display:flex; align-items:center; justify-content:flex-start; gap:12px;
+  width:100%; min-height:44px; padding:10px 12px; border:0;
+  border-radius:22px; background:transparent; color:var(--ink);
+  font:500 14px/1.25 var(--font); text-decoration:none; text-align:left;
+}
+.reference-side #top-main-nav > a .ic, .reference-side #top-main-nav .grp > .gh .ic { width:19px; height:19px; color:var(--ink); }
+.reference-side #top-main-nav > a[aria-current="page"] { background:var(--soft); color:var(--ink); font-weight:650; }
+.reference-side #top-main-nav > a:hover, .reference-side #top-main-nav .grp > .gh:hover { background:var(--hover); }
+.reference-side #top-main-nav .grp { display:block; width:100%; }
+.reference-side #top-main-nav .grp > .gh { justify-content:space-between; margin-top:10px; padding:8px 10px 4px; min-height:30px; color:var(--muted); font-size:12px; }
+.reference-side #top-main-nav .grp .gi { position:static; display:grid; width:100%; max-width:none; max-height:none; overflow:visible; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; }
+.reference-side #top-main-nav .grp.closed .gi { display:none; }
+.reference-side #top-main-nav .grp .gi > div { display:flex; flex-direction:column; gap:3px; }
+.reference-side #top-main-nav .grp .gi a { display:flex; align-items:center; gap:12px; min-height:42px; padding:9px 12px; border-radius:22px; color:var(--ink); font-size:14px; text-decoration:none; }
+.reference-side #top-main-nav .grp .gi a:hover { background:var(--hover); }
+.reference-side #top-main-nav .grp .gi a[aria-current="page"] { background:var(--soft); font-weight:650; }
+.reference-side .nav-ind { display:none !important; }
+.reference-side .reference-side-foot { display:grid; grid-template-columns:34px minmax(0,1fr); align-items:center; column-gap:10px; margin-top:auto; padding:14px 8px 6px; border-top:1px solid var(--line); color:var(--ink); font-size:12px; }
+.reference-side-foot .reference-foot-icon { display:grid; place-items:center; grid-row:span 2; width:34px; height:34px; border-radius:12px; background:var(--soft); color:var(--brand); }
+.reference-side-foot .ic { width:18px; height:18px; }
+.reference-side-foot small { color:var(--muted); font-size:10px; }
+.reference-shell > main {
+  grid-column:2 !important; grid-row:2 !important; width:100% !important;
+  max-width:none !important; min-width:0; min-height:calc(100vh - 124px);
+  margin:0 !important; padding:18px 0 42px !important;
+}
+.reference-shell .head { align-items:center; margin:0 0 20px; }
+.reference-shell .head h1 { font-size:clamp(1.45rem,2vw,1.85rem); letter-spacing:-.04em; }
+.reference-shell .head p { color:var(--muted); }
+.reference-shell .panel, .reference-shell .facts div, .reference-shell .table-wrap {
+  border-radius:26px !important; border:1px solid color-mix(in srgb,var(--ink) 4%,transparent);
+  box-shadow:0 3px 18px rgba(18,38,30,.025) !important;
+}
+.reference-shell .panel { padding:22px; }
+.reference-shell .facts { gap:12px; }
+.reference-shell .facts div { padding:22px; }
+.reference-shell .dashboard-grid { gap:14px; }
+.reference-shell .dashboard-grid > .panel { margin-bottom:0; }
+.reference-shell .table-wrap { overflow:auto; }
+.reference-shell .menu-panel, .reference-shell .tool-panel { top:90px; right:24px; border-radius:20px; }
+@media (max-width:1100px) {
+  .reference-shell { grid-template-columns:238px minmax(0,1fr) !important; padding-inline:14px !important; }
+  .reference-topbar .org { flex-basis:210px; }
+  .reference-search { max-width:320px; }
+}
+@media (max-width:860px) {
+  .reference-shell { display:grid !important; grid-template-columns:minmax(0,1fr) !important; grid-template-rows:auto auto minmax(0,1fr) !important; gap:10px !important; padding:10px !important; }
+  .reference-shell > .reference-topbar { grid-column:1 !important; grid-row:1 !important; position:sticky !important; top:6px !important; flex-wrap:wrap; gap:8px !important; min-height:60px !important; padding:8px 12px !important; border-radius:22px !important; }
+  .reference-topbar .org { flex:1 1 150px; }
+  .reference-topbar .org-brand .logo { width:36px; height:36px; }
+  .reference-topbar .org-brand .t b { max-width:160px; font-size:14px; }
+  .reference-topbar .org-brand .t small { display:none; }
+  .reference-search { order:4; flex:1 0 100%; max-width:none; height:38px; }
+  .reference-topbar .top-actions { margin-left:auto; }
+  .reference-topbar .top-user-label, .reference-topbar .top-action#help-open { display:none; }
+  .reference-topbar .top-mobile-toggle { display:inline-flex; order:3; width:36px; height:36px; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:50%; background:var(--soft); color:var(--ink); }
+  .reference-side { grid-column:1 !important; grid-row:2 !important; position:relative !important; top:auto !important; height:auto !important; max-height:none !important; min-height:0; padding:8px 12px !important; border-radius:20px !important; }
+  .reference-side .reference-menu-caption, .reference-side .reference-side-foot { display:none; }
+  .reference-side #top-main-nav { display:none !important; max-height:55vh; padding:4px !important; }
+  .reference-side #top-main-nav.mobile-open { display:flex !important; }
+  .reference-shell > main { grid-column:1 !important; grid-row:3 !important; min-height:0; padding:12px 2px 40px !important; }
+  .reference-shell .facts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .reference-shell .dashboard-grid { grid-template-columns:minmax(0,1fr); }
+}
+@media (max-width:440px) {
+  .reference-shell { padding:7px !important; }
+  .reference-shell .facts { grid-template-columns:minmax(0,1fr); }
+  .reference-shell .panel { padding:16px; border-radius:20px !important; }
+  .reference-side #top-main-nav > a, .reference-side #top-main-nav .grp .gi a { min-height:40px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .reference-shell *, .reference-shell *::before, .reference-shell *::after { scroll-behavior:auto !important; transition-duration:.01ms !important; animation-duration:.01ms !important; }
+}
