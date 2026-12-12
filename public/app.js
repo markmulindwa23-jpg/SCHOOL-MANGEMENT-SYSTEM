@@ -114,7 +114,7 @@ function cleanTheme(t) {
     radius: pick(t.radius, Object.keys(RADII), d.radius), density: pick(t.density, ['compact', 'comfortable'], d.density),
     primary: col(t.primary, d.primary), accent: col(t.accent, d.accent), sidebar: col(t.sidebar, d.sidebar),
     splashStyle: pick(t.splashStyle, ['centered', 'corner', 'bar'], d.splashStyle),
-    splashSeconds: pick(Number(t.splashSeconds), [0, 1, 2, 3, 5], d.splashSeconds), splashBg: col(t.splashBg, d.splashBg), logo: safeLogo(t.logo),
+    splashSeconds: pick(Number(t.splashSeconds), [0, 1, 2, 3, 5], d.splashSeconds), splashBg: col(t.splashBg, d.splashBg), logo: safeLogo(t.logo),\n    loadingTitle: txt(t.loadingTitle, 80), loadingText: txt(t.loadingText, 160), loadingBg: col(t.loadingBg, '#101713'), loadingAccent: col(t.loadingAccent, '#4cc59a'),
     motto: txt(t.motto, 40), loginTitle: txt(t.loginTitle, 80), loginHighlight: txt(t.loginHighlight, 30), loginText: txt(t.loginText, 160), website: safeSite(t.website), loginImage: safePhoto(t.loginImage),
   };
 }
@@ -186,7 +186,7 @@ function playSplash(seconds, ready) {
     Promise.all([new Promise((r) => setTimeout(r, seconds * 1000)), Promise.resolve(ready).catch(() => {})]).then(end);
   });
 }
-function readCache() { try { const c = JSON.parse(localStorage.getItem('sms.theme') || 'null'); return c && c.theme ? c : null; } catch (e) { return null; } }
+function showSystemLoader(raw) {\n  const el = $('#system-loader'); if (!el) return;\n  const t = cleanTheme(raw || state.theme || DEFAULT_THEME);\n  el.style.setProperty('--loader-bg', t.loadingBg); el.style.setProperty('--loader-accent', t.loadingAccent);\n  $('#system-loader-title').textContent = t.loadingTitle || shownName(t);\n  $('#system-loader-text').textContent = t.loadingText || 'Preparing your school workspace…';\n  const logo = $('#system-loader-logo');\n  if (logo) { logo.src = t.logo || 'assets/scholarlink-logo.svg'; logo.hidden = false; }\n  el.hidden = false; document.body.classList.add('system-loading');\n}\nfunction hideSystemLoader() { const el = $('#system-loader'); if (el) el.hidden = true; document.body.classList.remove('system-loading'); }\nfunction readCache() { try { const c = JSON.parse(localStorage.getItem('sms.theme') || 'null'); return c && c.theme ? c : null; } catch (e) { return null; } }
 function setTheme(res, remember, updateSplash = true) {
   state.theme = cleanTheme(res.theme); state.fallbackName = res.fallbackName || 'School Management System';
   applyTheme(state.theme, updateSplash);
@@ -1050,7 +1050,7 @@ async function appearancePage() {
   let draft = { ...saved };
   const opts = (list) => list.map(([value, label]) => ({ value, label }));
   shell(pageHead('Appearance', platform ? 'The look of the splash screen, the sign-in pages and your owner screens.' : 'Change how the splash screen, sign-in page and every screen look for everyone in your school. Changes show here as you make them and apply to everyone once saved.',
-    '<button class="btn alt" id="splashprev" type="button">Preview splash screen</button>') + `
+    '<button class="btn alt" id="splashprev" type="button">Preview splash screen</button><button class="btn alt" id="loadingprev" type="button">Preview loading screen</button>') + `
     <form id="ap"><div class="panel"><h2>Ready-made looks</h2><div class="presets">${PRESETS.map((p) => `<button type="button" class="preset" data-preset="${p.id}"><span class="sw"><i data-c="${p.t.sidebar}"></i><i data-c="${p.t.primary}"></i><i data-c="${p.t.accent}"></i></span>${esc(p.label)}</button>`).join('')}</div></div>
     <div class="panel"><h2>Names and splash screen</h2><div class="grid">
       ${field('System name', 'name', `maxlength="60" value="${esc(saved.name)}" placeholder="${esc(state.fallbackName)}"`, 'Shown on the splash screen, the menu and the browser tab. Empty uses the school name.')}
@@ -1081,7 +1081,7 @@ async function appearancePage() {
   const form = $('#ap');
   document.querySelectorAll('.preset .sw i').forEach((i) => i.style.setProperty('background', i.dataset.c));
   const sync = () => {
-    for (const k of ['name', 'tagline', 'splashStyle', 'splashSeconds', 'splashBg', 'primary', 'accent', 'sidebar', 'mode', 'font', 'radius', 'density']) { const el = $('#f-' + k); if (el) el.value = String(draft[k]); }
+    for (const k of ['name', 'tagline', 'splashStyle', 'splashSeconds', 'splashBg', 'loadingTitle', 'loadingText', 'loadingBg', 'loadingAccent', 'primary', 'accent', 'sidebar', 'mode', 'font', 'radius', 'density']) { const el = $('#f-' + k); if (el) el.value = String(draft[k]); }
     $('#logoprev').innerHTML = draft.logo ? `<img class="logo" src="${esc(draft.logo)}" alt="Current logo">` : '<span class="muted">No logo</span>';
     $('#logoclear').disabled = !draft.logo;
     for (const k of ['motto', 'loginTitle', 'loginHighlight', 'loginText', 'website']) { const el = $('#f-' + k); if (el) el.value = String(draft[k]); }
@@ -1114,7 +1114,7 @@ async function appearancePage() {
     o.querySelector('.pv-close').addEventListener('click', () => o.remove());
     document.body.appendChild(o);
   });
-  $('#splashprev').addEventListener('click', () => { fillSplash(draft); playSplash(draft.splashSeconds || 2); });
+  $('#splashprev').addEventListener('click', () => { fillSplash(draft); playSplash(draft.splashSeconds || 2); });\n  $('#loadingprev').addEventListener('click', () => { showSystemLoader(draft); window.setTimeout(hideSystemLoader, 2200); });
   form.addEventListener('submit', async (e) => {
     e.preventDefault(); const saveBtn = $('#apsave'), errBox = $('#aperr'); saveBtn.disabled = true;
     try { setTheme(await api('PUT', base, draft), true); toast('Appearance saved'); render(); }
