@@ -487,20 +487,24 @@ function shell(inner) {
   const items = platform ? platformNav() : schoolNav();
   const cur = currentPath();
   const links = navHtml(items, cur);
-  $('#app').innerHTML = `<div class="shell top-shell">
-    <header class="side topbar" aria-label="System navigation">
+  $('#app').innerHTML = `<div class="shell reference-shell">
+    <header class="reference-topbar" aria-label="System header">
       <div class="org">
         <a class="org-brand" href="#/" aria-label="Go to dashboard">${logoImg('logo', false)}<span class="t"><b>${esc(shownName(state.shown))}</b><small>${esc(platform ? 'Platform workspace' : (state.school?.name || 'School workspace'))}</small></span></a>
       </div>
+      <div class="reference-search"><button type="button" id="qs-open" aria-label="Search pages" title="Search pages">${icon('search')}</button><span>Search anything</span><kbd>Ctrl K</kbd></div>
       <button type="button" class="top-mobile-toggle" id="nav-mobile-toggle" aria-expanded="false" aria-controls="top-main-nav" aria-label="Open navigation">☰</button>
-      <nav id="top-main-nav" aria-label="Main navigation">${links}</nav>
       <div class="top-actions">
-        <button type="button" class="top-action" id="qs-open" title="Search pages" aria-label="Search pages">${icon('search')}<span>Search</span></button>
         <button type="button" class="top-action" id="notice-open" title="Notifications" aria-label="Notifications">${icon('bell')}<span class="notice-dot" id="notice-dot" hidden></span></button>
         <button type="button" class="top-action" id="help-open" title="Help centre" aria-label="Help centre">${icon('help')}</button>
         <button type="button" class="top-user" id="menu-open" aria-haspopup="dialog" aria-expanded="false" title="Account, appearance and sign out"><span class="avatar">${esc(String(state.me.name || '?').trim().charAt(0).toUpperCase())}</span><span class="top-user-label"><b>${esc(state.me.name)}</b><small>${esc(platform ? 'Platform owner' : state.me.role)}</small></span><span aria-hidden="true">⌄</span></button>
       </div>
     </header>
+    <aside class="side reference-side" aria-label="Main navigation">
+      <div class="reference-menu-caption">Menu <span aria-hidden="true">⌄</span></div>
+      <nav id="top-main-nav" aria-label="Main navigation">${links}</nav>
+      <div class="reference-side-foot"><span class="reference-foot-icon">${icon('school')}</span><b>${esc(platform ? 'Platform workspace' : (state.school?.name || 'School workspace'))}</b><small>School management system</small></div>
+    </aside>
     <main id="main" tabindex="-1">${inner}<p class="legal-foot"><a href="#/privacy">Privacy policy</a><a href="#/terms">Terms and conditions</a></p></main>
     <div class="menu-panel" id="menu-panel" role="dialog" aria-label="Account and appearance settings" hidden></div>
     <section class="tool-panel" id="notice-panel" role="dialog" aria-label="Notifications" hidden></section>
