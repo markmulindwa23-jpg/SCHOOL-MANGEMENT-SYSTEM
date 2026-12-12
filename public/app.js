@@ -15,16 +15,28 @@ const statusTag = (s) => {
 };
 const methodName = { cash: 'Cash', bank: 'Bank', mtn_momo: 'MTN MoMo', airtel_money: 'Airtel Money', cheque: 'Cheque', other: 'Other' };
 
+let pendingApiRequests = 0;
+function setApiBusy(delta) {
+  pendingApiRequests = Math.max(0, pendingApiRequests + delta);
+  document.body.classList.toggle('api-loading', pendingApiRequests > 0);
+  const app = $('#app');
+  if (app) app.setAttribute('aria-busy', pendingApiRequests > 0 ? 'true' : 'false');
+}
 async function api(method, path, body) {
-  const res = await fetch('/api' + path, {
-    method, credentials: 'same-origin',
-    headers: { 'content-type': 'application/json', ...(state.csrf ? { 'x-csrf-token': state.csrf } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  let data = null; try { data = await res.json(); } catch (e) { /* no body */ }
-  if (res.status === 401 && state.me && !path.includes('/login')) { state.me = null; state.csrf = null; location.hash = '#/login'; }
-  if (!res.ok) throw Object.assign(new Error((data && data.error) || 'Request failed'), { status: res.status });
-  return data;
+  setApiBusy(1);
+  try {
+    const res = await fetch('/api' + path, {
+      method, credentials: 'same-origin', cache: 'no-store',
+      headers: { 'content-type': 'application/json', ...(state.csrf ? { 'x-csrf-token': state.csrf } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    let data = null; try { data = await res.json(); } catch (e) { /* no body */ }
+    if (res.status === 401 && state.me && !path.includes('/login')) { state.me = null; state.csrf = null; location.hash = '#/login'; }
+    if (!res.ok) throw Object.assign(new Error((data && data.error) || 'Request failed'), { status: res.status });
+    return data;
+  } finally {
+    setApiBusy(-1);
+  }
 }
 function toast(msg, bad) {
   const t = document.createElement('div');
@@ -1517,18 +1529,18 @@ async function boot() {
     // is temporarily unavailable. The actual API error is visible instead of being
     // mistaken for an invalid login.
     state.school = { currency: 'UGX' };
-    try {
-      const profile = await api('GET', '/school/profile');
-      if (profile && profile.school) state.school = profile.school;
-    } catch (e) {
-      console.error('School profile could not be loaded after sign-in', e);
-      toast('You are signed in, but some school details could not load: ' + e.message, true);
+    const [profileResult, themeResult] = await Promise.allSettled([
+      api('GET', '/school/profile'),
+      api('GET', '/school/theme')
+    ]);
+    if (profileResult.status === 'fulfilled' && profileResult.value?.school) {
+      state.school = profileResult.value.school;
+    } else if (profileResult.status === 'rejected') {
+      console.error('School profile could not be loaded after sign-in', profileResult.reason);
+      toast('You are signed in, but some school details could not load: ' + profileResult.reason.message, true);
     }
-    try {
-      setTheme(await api('GET', '/school/theme'), true, false);
-    } catch (e) {
-      console.error('School appearance could not be loaded', e);
-    }
+    if (themeResult.status === 'fulfilled') setTheme(themeResult.value, true, false);
+    else console.error('School appearance could not be loaded', themeResult.reason);
   } else {
     try {
       setTheme(await api('GET', '/platform/theme'), true, true);
