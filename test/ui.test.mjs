@@ -461,3 +461,18 @@ test('UI: page search and phone tab bar list the allowed pages and jump to the c
   await b.until(() => b.$('.side nav a[aria-current=page]')?.textContent === 'Receipts', 'jumped to receipts');
   assert.ok(!b.$('#qs'));
 });
+
+test('UI: pin button toggles the menu pin and the drag handle is present', async () => {
+  const d1 = createD1(); const env = { DB: d1, sqlite: d1.sqlite }; const hash = await hashPassword(PW);
+  env.sqlite.prepare("INSERT INTO schools (school_code,name,status) VALUES ('HILL1234','Hill Primary','active')").run();
+  const sid = env.sqlite.prepare("SELECT id FROM schools WHERE school_code='HILL1234'").get().id;
+  env.sqlite.prepare("INSERT INTO users (school_id,role_id,username,full_name,password_hash) VALUES (?,(SELECT id FROM roles WHERE code='director'),'grace','Grace Namuli',?)").run(sid, hash);
+  const b = await browser(env, '#/login'); await b.until(() => b.$('#login'), 'login');
+  b.set('#f-schoolCode', 'HILL1234'); b.set('#f-username', 'grace'); b.set('#f-password', PW); b.submit('#login');
+  await b.until(() => b.$('.shell'), 'shell');
+  assert.ok(b.$('#side-grip')); assert.equal(b.$('.shell').dataset.pin, '0');   // the menu starts as a slim rail
+  assert.equal(b.$('#pin-toggle').getAttribute('aria-pressed'), 'false');
+  b.click(b.$('#pin-toggle')); await b.until(() => b.$('.shell').dataset.pin === '1', 'pinned');
+  assert.equal(b.$('#pin-toggle').getAttribute('aria-pressed'), 'true'); assert.equal(b.$('#pin-toggle .lbl').textContent, 'Pinned open');
+  b.click(b.$('#pin-toggle')); await b.until(() => b.$('.shell').dataset.pin === '0', 'unpinned again');
+});

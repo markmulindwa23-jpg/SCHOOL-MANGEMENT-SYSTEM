@@ -414,7 +414,7 @@ const schoolNav = () => [
 const platformNav = () => [
   { to: '/', label: 'Overview', i: 'grid' }, { to: '/fun-zone', label: 'Fun Zone', i: 'gamepad' }, { to: '/schools', label: 'Schools', i: 'school' }, { to: '/plans', label: 'Plans and prices', i: 'tag' }, { to: '/activity', label: 'Activity log', i: 'pulse' }, { to: '/appearance', label: 'Appearance', i: 'palette' },
 ];
-ICONS.search = 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4'; ICONS.more = 'M5 12h.01M12 12h.01M19 12h.01';
+ICONS.pin = 'M12 17v5M9 3h6l-1 7 3 3v2H7v-2l3-3z'; ICONS.search = 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4'; ICONS.more = 'M5 12h.01M12 12h.01M19 12h.01';
 /* ---------- phone tab bar and page search ---------- */
 function tabBarHtml(items, cur) {
   const links = items.filter((i) => !i.h).slice(0, 4).map((i) => {
@@ -453,6 +453,27 @@ document.addEventListener('keydown', (e) => {
   if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey)) { e.preventDefault(); openSearch(); }
 });
 
+/* ---------- pin button and drag-to-move handle ---------- */
+function syncPin() { const b = document.querySelector('#pin-toggle'); if (!b) return; const on = getPrefs().pinned; b.setAttribute('aria-pressed', String(on)); const l = b.querySelector('.lbl'); if (l) l.textContent = on ? 'Pinned open' : 'Pin menu open'; }
+document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#pin-toggle')) { setPref('pinned', !getPrefs().pinned); syncPin(); fillMenuPanel(); } });
+document.addEventListener('pointerdown', (e) => {
+  const g = e.target.closest && e.target.closest('#side-grip'); if (!g) return;
+  e.preventDefault(); g.setPointerCapture(e.pointerId); g.classList.add('drag');
+  const up = (ev) => {
+    g.classList.remove('drag'); g.removeEventListener('pointerup', up);
+    const x = ev.clientX / window.innerWidth, y = ev.clientY / window.innerHeight, d = { left: x, right: 1 - x, top: y, bottom: 1 - y };
+    const pos = Object.keys(d).sort((p, q) => d[p] - d[q])[0], f = pos === 'left' || pos === 'right' ? y : x;
+    setPref('pos', pos); setPref('align', f < 0.33 ? 'start' : f > 0.66 ? 'end' : 'middle'); fillMenuPanel();
+  };
+  g.addEventListener('pointerup', up);
+});
+function sparkSvg(vals) {
+  const w = 120, h = 32, max = Math.max(1, ...vals), step = vals.length > 1 ? w / (vals.length - 1) : w;
+  const pts = vals.map((v, i) => [Math.round(i * step), Math.round(h - 3 - (v / max) * (h - 6))]);
+  const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ');
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${line} L${w} ${h} L0 ${h}Z" class="sa"/><path d="${line}" class="sl"/></svg>`;
+}
+
 function shell(inner) {
   const platform = state.me.type === 'platform';
   const items = platform ? platformNav() : schoolNav();
@@ -464,11 +485,13 @@ function shell(inner) {
       <div class="org-brand">${logoImg('logo', false)}<div class="t lbl"><b>${esc(shownName(state.shown))}</b><span>${esc(platform ? 'Platform owner' : 'Code ' + (state.school?.school_code || ''))}</span></div></div>
       <button type="button" class="side-toggle" id="side-toggle" aria-expanded="true" aria-label="Collapse navigation" title="Collapse navigation">‹</button>
     </div>
+    <span class="grip" id="side-grip" title="Drag to move the menu to another edge" aria-hidden="true"></span>
     <button type="button" class="qs" id="qs-open" title="Search pages">${icon('search')}<span class="lbl">Search pages</span><kbd class="lbl">/</kbd></button>
     <nav aria-label="Main">${links}</nav>
+    <button type="button" class="pin" id="pin-toggle" aria-pressed="true">${icon('pin')}<span class="lbl">Pinned open</span></button>
     <div class="me"><button type="button" class="chip" id="menu-open" aria-haspopup="dialog" aria-expanded="false" title="Menu settings and sign out"><span class="avatar">${esc(String(state.me.name || '?').trim().charAt(0).toUpperCase())}</span><span class="lbl"><b>${esc(state.me.name)}</b><small>${esc(platform ? 'Platform owner' : state.me.role)}</small></span></button></div>
   </aside><main id="main" tabindex="-1"><div class="workspace-tools"><span class="workspace-school">${esc(platform ? 'Platform workspace' : (state.school?.name || 'School workspace'))}</span><div class="workspace-actions"><button type="button" class="tool-btn" id="notice-open">${icon('bell')}Notifications<span class="notice-dot" id="notice-dot" hidden></span></button><button type="button" class="tool-btn" id="help-open">${icon('help')}Help centre</button></div></div>${inner}<p class="legal-foot"><a href="#/privacy">Privacy policy</a><a href="#/terms">Terms and conditions</a></p></main>${tabBarHtml(items, cur)}<div class="menu-panel" id="menu-panel" role="dialog" aria-label="Menu settings" hidden></div><section class="tool-panel" id="notice-panel" role="dialog" aria-label="Notifications" hidden></section><section class="tool-panel help-panel" id="help-panel" role="dialog" aria-label="Help centre" hidden></section></div>`;
-  applyPrefs(); fillMenuPanel();
+  applyPrefs(); fillMenuPanel(); syncPin();
   const shellRoot = $('.shell');
   let sideWasCollapsed = false;
   try { sideWasCollapsed = localStorage.getItem('sms.sidecollapsed') === '1'; } catch (e) { /* storage unavailable */ }
@@ -697,7 +720,7 @@ function dashHead() {
   return `<div class="head dash-head"><div><div class="eyebrow">School office</div><h1>${esc(hello)}, ${esc(String(state.me.name || '').split(' ')[0])}</h1><p>${esc(state.school?.name || '')}</p></div><div class="date muted">${esc(new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date()))}</div></div>${acts ? `<div class="actions dash-actions">${acts}</div>` : ''}`;
 }
 async function dashboard() {
-  let facts = '', recent = '', setup = '', chart = '', analytics = '';
+  let facts = '', recent = '', setup = '', chart = '', analytics = '', sparkMonths = null;
   const q = query();
   const [classes, terms] = await Promise.all([
     can('students.read') ? api('GET', '/school/classes').catch(() => ({ classes: [{}] })) : { classes: [{}] },
@@ -733,12 +756,13 @@ async function dashboard() {
         '<article class="graph-card"><h3>Outstanding balances by class</h3><p class="muted">Active learners’ balances, grouped by class.</p>'+(d.balances.some(x=>x.amountMinor>0)?'<div class="dash-ranks">'+balanceBars+'</div>':empty('No outstanding balances','Class balances will appear here when fees are charged.'))+'</article>'+
         '<article class="graph-card"><h3>Student enrolment trend</h3><p class="muted">New admissions, by month.</p>'+(d.enrolments.some(x=>x.count)?'<div class="chartbars graph-chart" role="img" aria-label="Student enrolments by month">'+bars(d.enrolments,maxEnrol,'count',x=>x.count+' admissions')+'</div>':empty('No admissions in this period','New student admissions will appear here.'))+'</article></div></section>';
     } catch (e) { analytics = '<section class="panel"><h2>School performance insights</h2><p class="err">'+esc(e.message)+'</p></section>'; }
-    try { chart = monthlyPanel((await api('GET', '/finance/reports/monthly?months=6')).months); } catch (e) { chart = ''; }
+    try { const mm = (await api('GET', '/finance/reports/monthly?months=6')).months; sparkMonths = mm; chart = monthlyPanel(mm); } catch (e) { chart = ''; }
     recent = '<section class="panel dashboard-recent"><div class="section-head"><h2>Latest receipts</h2><a href="#/receipts">View all</a></div>' + (s.recent.length ? table([{ h: 'Receipt' }, { h: 'Received from' }, { h: 'Date' }, { h: 'Amount', r: 1 }, { h: 'Status' }],
       s.recent.map((r) => '<tr><td><a href="#/receipts" data-receipt="'+esc(r.receipt_no)+'">'+esc(r.receipt_no)+'</a></td><td>'+esc(r.payer_name)+'</td><td>'+esc(r.received_on)+'</td><td class="r">'+money(r.total_minor)+'</td><td>'+statusTag(r.status)+'</td></tr>'))
       : empty('No receipts yet', can('finance.receipt') ? 'Issue the first receipt from New receipt.' : 'Receipts will appear here once the bursar issues them.')) + '</section>';
   } else facts = '<div class="panel"><p>Welcome, '+esc(state.me.name)+'. Use the menu to open your work.</p></div>';
   shell(dashHead() + setup + facts + analytics + (chart || recent ? '<div class="dashboard-grid">'+chart+recent+'</div>' : ''));
+  if (sparkMonths && sparkMonths.some((m) => m.incomeMinor)) { const dt = [...document.querySelectorAll('.facts dt')].find((x) => /last 30 days/.test(x.textContent)); if (dt && dt.parentElement) dt.parentElement.insertAdjacentHTML('beforeend', sparkSvg(sparkMonths.map((m) => m.incomeMinor))); }
   document.querySelectorAll('.bar[data-h]').forEach((b) => b.style.setProperty('height', Math.max(Number(b.dataset.h), b.dataset.h === '0' ? 0 : 3) + '%'));
   document.querySelectorAll('[data-receipt]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); receiptDialog(a.dataset.receipt); }));
   const filter = $('#graph-filter');

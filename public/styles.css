@@ -1805,3 +1805,16 @@ tbody tr:hover { background: color-mix(in srgb, var(--hover) 68%, transparent); 
 .side nav a:not([aria-current="page"]):hover { background: color-mix(in srgb, var(--nav-active) 8%, transparent); }
 .side .me .chip { background: color-mix(in srgb, var(--nav-active) 8%, transparent); }
 @media (prefers-reduced-motion: no-preference) { .side nav a { transition: background-color .12s; } }
+
+/* ---------- pin button, drag handle, card sparkline ---------- */
+.grip { display: block; width: 18px; height: 10px; margin: 2px auto 6px; cursor: grab; touch-action: none; opacity: .55; background: radial-gradient(circle, currentColor 1.4px, transparent 1.6px) 0 0 / 6px 5px; }
+.grip:hover, .grip.drag { opacity: 1; } .grip.drag { cursor: grabbing; }
+.pin { display: flex; align-items: center; gap: 12px; margin: 4px 12px; padding: 10px 12px; font: inherit; font-size: .92rem; color: inherit; background: transparent; border: 0; border-radius: var(--radius-lg); cursor: pointer; text-align: left; }
+.pin[aria-pressed="true"] { background: color-mix(in srgb, var(--nav-active) 12%, transparent); font-weight: 600; }
+.pin:hover { background: color-mix(in srgb, var(--nav-active) 18%, transparent); }
+.pin:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.facts .spark { display: block; width: 100%; max-width: 160px; height: 32px; margin-top: 8px; }
+.spark .sl { fill: none; stroke: var(--brand); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.spark .sa { fill: color-mix(in srgb, var(--brand) 14%, transparent); stroke: none; }
+@media (max-width: 860px) { .grip, .pin { display: none; } }
+@media print { .grip, .pin { display: none !important; } }
