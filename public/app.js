@@ -426,7 +426,7 @@ const schoolNav = () => [
 const platformNav = () => [
   { to: '/', label: 'Overview', i: 'grid' }, { to: '/calculator', label: 'Calculator', i: 'calculator' }, { to: '/schools', label: 'Schools', i: 'school' }, { to: '/plans', label: 'Plans and prices', i: 'tag' }, { to: '/activity', label: 'Activity log', i: 'pulse' }, { to: '/appearance', label: 'Appearance', i: 'palette' },
 ];
-ICONS.pin = 'M12 17v5M9 3h6l-1 7 3 3v2H7v-2l3-3z'; ICONS.search = 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4'; ICONS.more = 'M5 12h.01M12 12h.01M19 12h.01';
+ICONS.calculator = 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM7 7h10M7 12h2m3 0h2m3 0h0M7 16h2m3 0h2m3 0h0'; ICONS.pin = 'M12 17v5M9 3h6l-1 7 3 3v2H7v-2l3-3z'; ICONS.search = 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4'; ICONS.more = 'M5 12h.01M12 12h.01M19 12h.01';
 /* ---------- phone tab bar and page search ---------- */
 function tabBarHtml(items, cur) {
   const links = items.filter((i) => !i.h).slice(0, 4).map((i) => {
