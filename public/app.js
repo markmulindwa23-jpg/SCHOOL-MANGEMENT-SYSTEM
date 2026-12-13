@@ -24,7 +24,7 @@ let offlineDbPromise = null;
 function openOfflineDb() {
   if (offlineDbPromise) return offlineDbPromise;
   offlineDbPromise = new Promise((resolve,reject)=>{
-    if(!('indexedDB' in window)) { offlineDbPromise = Promise.resolve(null); return resolve(null); }
+    if(!window.indexedDB || typeof window.indexedDB.open !== 'function') { offlineDbPromise = Promise.resolve(null); return resolve(null); }
     const req=indexedDB.open(OFFLINE_DB,2);
     req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(OFFLINE_STORE))req.result.createObjectStore(OFFLINE_STORE,{keyPath:'key'});};
     req.onsuccess=()=>{const db=req.result;db.onversionchange=()=>{db.close();offlineDbPromise=null;};resolve(db);};
@@ -108,6 +108,7 @@ async function offlinePut(key,value) {
 async function offlineInvalidatePartition() {
   try {
     const db=await openOfflineDb();
+    if(!db) return;
     await new Promise((resolve,reject)=>{
       const tx=db.transaction(OFFLINE_STORE,'readwrite');
       const store=tx.objectStore(OFFLINE_STORE), req=store.openCursor();
@@ -121,6 +122,7 @@ async function offlineClear() {
   // They remain partitioned to the original account and sync only after that user signs back in.
   try{
     const db=await openOfflineDb();
+    if(!db) return;
     await new Promise((resolve,reject)=>{
       const tx=db.transaction(OFFLINE_STORE,'readwrite'), store=tx.objectStore(OFFLINE_STORE), req=store.openCursor();
       req.onsuccess=()=>{const c=req.result;if(!c)return;if(!String(c.key).startsWith(OFFLINE_QUEUE_PREFIX))c.delete();c.continue();};
@@ -757,7 +759,7 @@ function loginPage() {
       if (!state.me) { const failure = state.sessionCheckError; throw new Error('Your password was accepted, but the server did not confirm the sign-in session' + (failure?.status ? ' (HTTP ' + failure.status + ')' : '') + (failure?.message ? ': ' + failure.message : '. Please try again.')); }
       location.hash = '#/';
       if (r.mustChangePassword) { await render(); changePasswordDialog(true); }
-    } catch (err) { $('#err').textContent = !navigator.onLine ? 'You are offline. Connect to the internet to sign in and synchronise school records.' : err.message; }
+    } catch (err) { $('#err').textContent = err.message || 'Sign-in could not be completed. Please try again.'; }
   });
 }
 function platformLoginPage() {
