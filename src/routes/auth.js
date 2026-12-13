@@ -87,7 +87,17 @@ auth.post('/logout', authenticate, async (c) => {
 
 auth.get('/me', authenticate, async (c) => {
   const a = c.get('auth');
-  const photo = a.type === 'school' ? await c.env.DB.prepare('SELECT photo_data FROM users WHERE id=? AND school_id=?').bind(a.id, a.schoolId).first() : null;
+  // Profile photos are optional. If the additive photo migration has not yet
+  // been applied in a deployment, never let that optional column block login.
+  let photo = null;
+  if (a.type === 'school') {
+    try {
+      photo = await c.env.DB.prepare('SELECT photo_data FROM users WHERE id=? AND school_id=?')
+        .bind(a.id, a.schoolId).first();
+    } catch (err) {
+      console.warn('Optional account photo is unavailable; continuing session confirmation', err);
+    }
+  }
   return c.json({ type: a.type, id: a.id, name: a.name, role: a.role ?? 'platform', schoolId: a.schoolId ?? null, permissions: a.perms ?? [], photoData: photo?.photo_data || null, csrfToken: a.session.csrf_token });
 });
 
