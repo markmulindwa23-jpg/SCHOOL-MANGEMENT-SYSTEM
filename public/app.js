@@ -617,7 +617,7 @@ function loginPage() {
       try { localStorage.setItem('sms.code', String(d.schoolCode).trim().toUpperCase()); if (remember) localStorage.setItem('sms.user', String(d.username).trim()); else localStorage.removeItem('sms.user'); } catch (err) { /* storage unavailable */ }
       state.csrf = r.csrfToken;
       await boot();
-      if (!state.me) throw new Error('Your password was accepted, but the sign-in session could not be confirmed. Please refresh and try again. If this continues, contact the system administrator.');
+      if (!state.me) { const failure = state.sessionCheckError; throw new Error('Your password was accepted, but the server did not confirm the sign-in session' + (failure?.status ? ' (HTTP ' + failure.status + ')' : '') + (failure?.message ? ': ' + failure.message : '. Please try again.')); }
       location.hash = '#/';
       if (r.mustChangePassword) { await render(); changePasswordDialog(true); }
     } catch (err) { $('#err').textContent = !navigator.onLine ? 'You are offline. Connect to the internet to sign in and synchronise school records.' : err.message; }
@@ -1625,12 +1625,13 @@ async function boot() {
     await offlinePut('last-session',{me,partition:offlinePartition,savedAt:Date.now()}).catch(()=>{});
   } catch(e) {
     if(!navigator.onLine){try{const saved=await offlineGet('last-session');if(saved&&saved.me&&saved.partition){me=saved.me;offlinePartition=saved.partition;document.body.classList.add('offline-mode');}}catch(_){}}
-    if(!me){state.me=null;state.csrf=null;if(e.status!==401)console.error('Could not confirm the current session',e);}
+    if(!me){state.me=null;state.csrf=null;state.sessionCheckError={status:e.status||0,message:e.message||'No response from session check'};if(e.status!==401)console.error('Could not confirm the current session',e);}
   }
   await publicThemeReady;
   if (!me) return false;
   if (!navigator.onLine) document.body.classList.add('offline-mode');
 
+  state.sessionCheckError = null;
   state.me = me;
   state.csrf = me.csrfToken;
   if (me.type === 'school') {
