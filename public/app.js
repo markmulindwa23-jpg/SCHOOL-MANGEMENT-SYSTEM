@@ -328,7 +328,7 @@ function menuPanelHtml() {
   const p = getPrefs(), cur = effMode();
   const opt = (g, v, label, ic, on) => `<button type="button" class="opt" data-pref="${g}" data-val="${v}" aria-pressed="${on}">${ic ? icon(ic) : ''}<span>${label}</span></button>`;
   const me = state.me || {}, role = me.type === 'platform' ? 'Platform owner' : me.role || '';
-  return `<div class="mp-head"><span class="avatar">${esc(String(me.name || '?').trim().charAt(0).toUpperCase())}</span><div><b>${esc(me.name || '')}</b><small>${esc(role)}</small></div></div>
+  return `<div class="mp-head">${photoMarkup(me.photo_data, me.name, 'avatar')}<div><b>${esc(me.name || '')}</b><small>${esc(role)}</small></div></div>
     <h4>Appearance</h4><div class="opts four">${[['light', 'Light', 'sun'], ['dark', 'Dark', 'moon'], ['auto', 'Device', 'auto']].map(([v,l,ic]) => opt('mode',v,l,ic,cur===v)).join('')}</div>
     <h4>Colour themes</h4><div class="menu-presets">${PRESETS.map((x) => `<button type="button" class="menu-preset" data-pref="preset" data-val="${x.id}" aria-pressed="${p.preset === x.id}"><span class="menu-preset-swatches"><i style="background:${x.t.sidebar}"></i><i style="background:${x.t.primary}"></i><i style="background:${x.t.accent}"></i></span><span>${esc(x.label)}</span></button>`).join('')}</div>
     <p class="muted mp-note">Your appearance preference is saved on this device. School branding and sign-in settings are managed separately.</p>
@@ -563,7 +563,7 @@ function shell(inner) {
       <div class="top-actions">
         <button type="button" class="top-action" id="notice-open" title="Notifications" aria-label="Notifications">${icon('bell')}<span class="notice-dot" id="notice-dot" hidden></span></button>
         <button type="button" class="top-action" id="help-open" title="Help centre" aria-label="Help centre">${icon('help')}</button>
-        <button type="button" class="top-user" id="menu-open" aria-haspopup="dialog" aria-expanded="false" title="Account, appearance and sign out"><span class="avatar">${esc(String(state.me.name || '?').trim().charAt(0).toUpperCase())}</span><span class="top-user-label"><b>${esc(state.me.name)}</b><small>${esc(platform ? 'Platform owner' : state.me.role)}</small></span><span aria-hidden="true">⌄</span></button>
+        <button type="button" class="top-user" id="menu-open" aria-haspopup="dialog" aria-expanded="false" title="Account, appearance and sign out">${photoMarkup(state.me.photoData || state.me.photo_data, state.me.name, 'avatar')}<span class="top-user-label"><b>${esc(state.me.name)}</b><small>${esc(platform ? 'Platform owner' : state.me.role)}</small></span><span aria-hidden="true">⌄</span></button>
       </div>
     </header>
     <aside class="side reference-side" aria-label="Main navigation">
@@ -891,7 +891,7 @@ async function studentsPage() {
   const q = query();
   const [{ classes }, { students }] = await Promise.all([api('GET', '/school/classes'),
     api('GET', '/school/students?' + studentQuery(q))]);
-  const rows = students.map((s) => `<tr><td>${esc(s.admission_no)}</td><td><a href="#/students/${s.id}">${esc(s.last_name)}, ${esc(s.first_name)}</a></td><td>${esc(s.class_name || 'Not placed')}</td><td>${statusTag(s.status)}</td></tr>`);
+  const rows = students.map((s) => `<tr><td>${esc(s.admission_no)}</td><td><span class="person-cell">${photoMarkup(s.photo_data, s.first_name + ' ' + s.last_name, 'person-thumb')}<a href="#/students/${s.id}">${esc(s.last_name)}, ${esc(s.first_name)}</a></span></td><td>${esc(s.class_name || 'Not placed')}</td><td>${statusTag(s.status)}</td></tr>`);
   shell(pageHead('Students', `${students.length} shown`, can('students.write') ? '<button class="btn" id="admit">Admit student</button>' : '') + `
     <form class="toolbar" id="filter">${field('Search', 'q', `type="search" value="${esc(q.get('q') || '')}" placeholder="Name or admission number"`)}
       ${select('Class', 'classId', [{ value: '', label: 'All classes' }, ...classes.map((c) => ({ value: c.id, label: c.name + (c.stream ? ' ' + c.stream : '') }))])}
@@ -906,17 +906,28 @@ function admitDialog(classes) {
   dialog('Admit student', `<form id="ad"><div class="grid">${field('First name', 'firstName', 'required')}${field('Last name', 'lastName', 'required')}
     ${select('Gender', 'gender', [{ value: '', label: 'Not stated' }, { value: 'F', label: 'Female' }, { value: 'M', label: 'Male' }])}${field('Date of birth', 'dateOfBirth', 'type="date"')}
     ${select('Class', 'classId', [{ value: '', label: 'Place later' }, ...classes.map((c) => ({ value: c.id, label: c.name + (c.stream ? ' ' + c.stream : '') }))])}
-    ${field('Admission number', 'admissionNo', '', 'Leave empty to number automatically')}</div>
+    ${field('Admission number', 'admissionNo', '', 'Leave empty to number automatically')}</div><div class="field"><label for="ad-photo">Student photo (optional)</label><input id="ad-photo" type="file" accept="image/jpeg,image/png,image/webp"><small>Choose a clear face photo. It is resized before saving.</small></div>
     <h3>Parent or guardian</h3><div class="grid">${field('Full name', 'parentName')}${field('Phone', 'parentPhone', 'type="tel"')}${field('Relationship', 'relationship', '', 'For example Mother')}</div>
     <p class="err" id="aderr" role="alert"></p><div class="foot"><button type="button" class="btn alt" data-close>Cancel</button><button class="btn" type="submit">Admit student</button></div></form>`,
     { onMount: (el, close) => $('#ad', el).addEventListener('submit', async (e) => {
       e.preventDefault(); const d = formData(e.target);
       try {
         const r = await api('POST', '/school/students', { firstName: d.firstName, lastName: d.lastName, gender: d.gender || undefined, dateOfBirth: d.dateOfBirth || undefined, classId: d.classId || undefined, admissionNo: d.admissionNo || undefined });
+        const photo = $('#ad-photo', el)?.files?.[0]; if (photo) await uploadPhoto(photo, '/school/students/' + r.id + '/photo');
         if (d.parentName) await api('POST', `/school/students/${r.id}/parents`, { fullName: d.parentName, phone: d.parentPhone || undefined, relationship: d.relationship || undefined, isPrimary: true });
         close(); toast(`Admitted with number ${r.admissionNo}`); location.hash = '#/students/' + r.id;
       } catch (err) { $('#aderr', el).textContent = err.message; }
     }) });
+}
+
+async function readProfilePhoto(file) { return shrinkLogo(file, 480, 'image/jpeg', 145000); }
+function photoMarkup(data, name, cls = 'profile-photo') {
+  const initials = String(name || '?').trim().split(/\s+/).slice(0,2).map(x => x.charAt(0)).join('').toUpperCase();
+  return data ? '<img class="'+cls+'" src="'+esc(data)+'" alt="'+esc(name || 'Profile photo')+'" loading="lazy">' : '<span class="'+cls+' profile-photo-fallback" aria-label="'+esc(name || 'No photo')+'">'+esc(initials || '?')+'</span>';
+}
+async function uploadPhoto(file, endpoint) { const photoData = file ? await readProfilePhoto(file) : null; await api('PUT', endpoint, { photoData }); }
+function photoDialog(title, endpoint) {
+  dialog(title, '<form id="photo-form"><div class="field"><label for="photo-file">Choose photo</label><input id="photo-file" type="file" accept="image/jpeg,image/png,image/webp" required><small>JPG, PNG or WebP. The image is resized before it is saved.</small></div><p class="err" id="photo-error" role="alert"></p><div class="foot"><button type="button" class="btn alt" data-close>Cancel</button><button class="btn" type="submit">Save photo</button></div></form>', { onMount: (el, close) => $('#photo-form', el).addEventListener('submit', async (e) => { e.preventDefault(); const file = $('#photo-file', el).files[0]; if (!file) return; try { await uploadPhoto(file, endpoint); close(); toast('Photo saved'); render(); } catch (err) { $('#photo-error', el).textContent = err.message; } }) });
 }
 async function studentPage(id) {
   const { student: s, parents } = await api('GET', '/school/students/' + id);
@@ -926,10 +937,11 @@ async function studentPage(id) {
   const ledgerCredits = ledger ? ledger.entries.reduce((n, e) => n + Math.max(0, -Number(e.amount_minor)), 0) : 0;
   shell(pageHead(`${s.first_name} ${s.last_name}`, `Admission number ${s.admission_no}`,
     `<a class="btn alt" href="#/students">All students</a>${can('finance.receipt') ? `<a class="btn" href="#/receipts/new?student=${s.id}">Record payment</a>` : ''}${can('finance.journal') ? '<button class="btn alt" id="charge">Charge a fee</button>' : ''}${ledger ? '<button class="btn alt" id="ledger-csv" type="button">Export ledger</button><button class="btn alt" id="ledger-print" type="button">Print ledger</button>' : ''}`) +
-    `<div class="panel"><h2>Details</h2><p>Status ${statusTag(s.status)}</p><p>Date of birth ${esc(s.date_of_birth || 'Not recorded')}</p>
+    `<div class="panel student-profile"><div class="student-profile-head">${photoMarkup(s.photo_data, s.first_name + ' ' + s.last_name, 'profile-photo-large')}<div><h2>Details</h2><p class="muted">Student profile</p></div>${can('students.write') ? '<button class="btn alt" id="student-photo-change" type="button">Change photo</button>' : ''}</div><p>Status ${statusTag(s.status)}</p><p>Date of birth ${esc(s.date_of_birth || 'Not recorded')}</p>
       <p>Parents or guardians: ${parents.length ? parents.map((p) => `${esc(p.full_name)}${p.relationship ? ' (' + esc(p.relationship) + ')' : ''}${p.phone ? ' ' + esc(p.phone) : ''}`).join('; ') : 'None recorded'}</p></div>` +
     (ledger ? `<h2>Fee ledger · Student statement</h2><div class="ledger-summary"><div><small>Total debits / charges</small><b>${money(ledgerDebits)}</b></div><div><small>Total credits / payments</small><b>${money(ledgerCredits)}</b></div><div><small>Outstanding balance</small><b>${money(ledger.balanceMinor)}</b></div></div>` + (lrows.length ? table([{ h: 'Date' }, { h: 'Entry type' }, { h: 'Particulars / reference' }, { h: 'Debit', r: 1 }, { h: 'Credit', r: 1 }, { h: 'Running balance', r: 1 }], lrows,
       `<tfoot><tr><td colspan="5">Balance carried forward</td><td class="r">${money(ledger.balanceMinor)}</td></tr></tfoot>`) : `<div class="panel">${empty('No fee entries yet', 'Charge a fee to start this ledger.')}</div>`) : ''));
+  const photoBtn = $('#student-photo-change'); if (photoBtn) photoBtn.addEventListener('click', () => photoDialog('Student photo', '/school/students/' + s.id + '/photo'));
   const b = $('#charge'); if (b) b.addEventListener('click', () => chargeDialog(s.id));
   $('#ledger-csv')?.addEventListener('click', () => { const lines = [['Date','Entry type','Particulars','Debit','Credit','Running balance'], ...ledger.entries.map(e => [day(e.created_at),e.entry_type,e.description || '',e.amount_minor > 0 ? e.amount_minor : '',e.amount_minor < 0 ? -e.amount_minor : '',e.running_balance_minor])]; const csv = lines.map(row => row.map(v => '"' + String(v ?? '').replace(/"/g,'""') + '"').join(',')).join('\r\n'); const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); const a = document.createElement('a'); a.href = url; a.download = 'student-ledger-' + s.admission_no + '.csv'; a.click(); URL.revokeObjectURL(url); });
   $('#ledger-print')?.addEventListener('click', () => { const wrap = $('.table-wrap'); $('#print-root').innerHTML = `<div class="receipt-doc"><h2>${esc(state.school?.name || '')}</h2><h3>Student fee ledger</h3><p>${esc(s.first_name)} ${esc(s.last_name)} · ${esc(s.admission_no)}</p><p>Debits: ${money(ledgerDebits)} · Credits: ${money(ledgerCredits)} · Balance: ${money(ledger.balanceMinor)}</p>${wrap?.outerHTML || ''}</div>`; window.print(); });
@@ -1262,9 +1274,9 @@ async function staffPage() {
   const { users } = await api('GET', '/school/users');
   const rows = users.map((u) => {
     const mine = u.id === state.me.id, manage = canManageUser(u);
-    const acts = (mine || manage ? `<button class="btn alt" data-edit="${u.id}">Edit</button> ` : '')
+    const acts = (mine || manage ? `<button class="btn alt" data-edit="${u.id}">Edit</button> <button class="btn alt" data-photo="${u.id}" data-name="${esc(u.full_name)}">Photo</button> ` : '')
       + (manage ? `<button class="btn alt" data-perm="${u.id}" data-name="${esc(u.full_name)}">Permissions</button> <button class="btn alt" data-reset="${u.id}" data-name="${esc(u.full_name)}" data-user="${esc(u.username)}">Reset password</button> <button class="btn ${u.status === 'active' ? 'danger' : 'alt'}" data-st="${u.id}" data-to="${u.status === 'active' ? 'disabled' : 'active'}">${u.status === 'active' ? 'Disable' : 'Enable'}</button>` : '');
-    return `<tr data-role="${esc(u.role)}" data-find="${esc((u.full_name + ' ' + u.username + ' ' + (u.phone || '') + ' ' + (u.email || '')).toLowerCase())}"><td>${esc(u.full_name)}${mine ? ' <span class="tag">you</span>' : ''}${u.must_change_password ? ' <span class="tag wait">new password needed</span>' : ''}</td><td>${esc(u.username)}</td><td>${esc(roleLabel(u.role))}</td><td>${esc(u.phone || u.email || '')}</td><td>${statusTag(u.status)}</td><td>${acts}</td></tr>`;
+    return `<tr data-role="${esc(u.role)}" data-find="${esc((u.full_name + ' ' + u.username + ' ' + (u.phone || '') + ' ' + (u.email || '')).toLowerCase())}"><td><span class="person-cell">${photoMarkup(u.photo_data, u.full_name, 'person-thumb')}${esc(u.full_name)}</span>${mine ? ' <span class="tag">you</span>' : ''}${u.must_change_password ? ' <span class="tag wait">new password needed</span>' : ''}</td><td>${esc(u.username)}</td><td>${esc(roleLabel(u.role))}</td><td>${esc(u.phone || u.email || '')}</td><td>${statusTag(u.status)}</td><td>${acts}</td></tr>`;
   });
   shell(pageHead('Staff and access', 'Create sign-in accounts for staff, parents and students, and decide what each person can do.', '<button class="btn" id="nu">Add user</button>') +
     `<div class="toolbar"><div class="field"><label for="ufind">Find a person</label><input id="ufind" type="search" placeholder="Name, username or phone"></div>
@@ -1296,6 +1308,7 @@ async function staffPage() {
         });
       } });
   });
+  document.querySelectorAll('[data-photo]').forEach((b) => b.addEventListener('click', () => photoDialog('Photo for ' + b.dataset.name, '/school/users/' + b.dataset.photo + '/photo')));
   document.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
     const u = users.find((x) => x.id === Number(b.dataset.edit)), self = u.id === state.me.id, roles = assignableRoles();
     dialog('Edit ' + u.full_name, `<form id="ef"><div class="grid">${field('Full name', 'fullName', `required value="${esc(u.full_name)}"`)}${field('Phone', 'phone', `type="tel" value="${esc(u.phone || '')}"`)}${field('Email', 'email', `type="email" value="${esc(u.email || '')}"`)}
