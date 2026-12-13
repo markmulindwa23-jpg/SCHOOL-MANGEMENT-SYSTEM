@@ -494,7 +494,7 @@ test('EXPENSES: request, approve, reject and reverse post balanced entries and r
   assert.equal((await T.get('/api/finance/reports/monthly')).status, 403);
 
   // reject needs a reason and cannot act twice
-  const r2 = (await Bu.post('/api/finance/expenses', { ...body, amountMinor: 5000, payee: 'Shop', description: 'Chalk and dusters' })).json.id;
+  const r2 = (await Bu.post('/api/finance/expenses', { ...body, amountMinor: 5000, payee: 'Shop', description: 'Chalk and dusters', _operationId: 'offline_expense_operation_002' })).json.id;
   assert.equal((await d.post(`/api/finance/expenses/${r2}/reject`, { reason: 'no' })).status, 400);
   assert.equal((await d.post(`/api/finance/expenses/${r2}/reject`, { reason: 'Not in the budget' })).status, 200);
   assert.equal((await d.post(`/api/finance/expenses/${r2}/reject`, { reason: 'Not in the budget' })).status, 409);
