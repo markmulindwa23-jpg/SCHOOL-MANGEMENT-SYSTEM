@@ -201,10 +201,10 @@ test('UI: Director restyles the whole system from the Appearance page; others ca
   await b.go('#/appearance'); await b.until(() => b.$('#ap'), 'appearance form');
 
   // All classic palettes are available and restyle the page immediately.
-  assert.equal(b.$$('[data-preset]').length, 17);
-  b.click(b.$('[data-preset=forest]'));
-  assert.equal(root().style.getPropertyValue('--brand'), '#1e5b45');
-  assert.equal(root().style.getPropertyValue('--side'), '#163f31');
+  assert.equal(b.$('[data-preset]').length, 10);
+  b.click(b.$('[data-preset=emerald-business]'));
+  assert.equal(root().style.getPropertyValue('--brand'), '#166534');
+  assert.equal(root().style.getPropertyValue('--side'), '#ffffff');
   b.set('#f-name', 'Hill Portal'); b.set('#f-tagline', 'Learning together');
   assert.equal(b.$('.side .org b').textContent, 'Hill Portal');
   b.set('#f-mode', 'dark'); assert.equal(root().dataset.mode, 'dark');
@@ -220,11 +220,11 @@ test('UI: Director restyles the whole system from the Appearance page; others ca
 
   // Saving persists it for the school
   await b.go('#/appearance'); await b.until(() => b.$('#ap'), 'form again');
-  b.click(b.$('[data-preset=plum]')); b.set('#f-name', 'Hill Portal'); b.set('#f-tagline', 'Learning together'); b.set('#f-splashSeconds', '2');
+  b.click(b.$('[data-preset=royal-purple]')); b.set('#f-name', 'Hill Portal'); b.set('#f-tagline', 'Learning together'); b.set('#f-splashSeconds', '2');
   b.submit('#ap');
   await b.until(() => b.$$('.toast').some((x) => x.textContent.includes('Appearance saved')), 'saved toast');
   const stored = JSON.parse(env.sqlite.prepare("SELECT value FROM app_settings WHERE school_id=? AND key='theme'").get(sid).value);
-  assert.equal(stored.primary, '#5b2a6e'); assert.equal(stored.name, 'Hill Portal'); assert.equal(stored.splashSeconds, 2);
+  assert.equal(stored.primary, '#6b21a8'); assert.equal(stored.name, 'Hill Portal'); assert.equal(stored.splashSeconds, 2);
   assert.equal(b.dom.window.document.title, 'Hill Portal');
 
   // Staff receive the school's private theme and current workspace identity.
