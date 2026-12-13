@@ -18,18 +18,68 @@ const methodName = { cash: 'Cash', bank: 'Bank', mtn_momo: 'MTN MoMo', airtel_mo
 // Offline read cache. Data is partitioned by school/user and cleared on sign-out.
 const OFFLINE_DB = 'school-management-offline-v1';
 const OFFLINE_STORE = 'responses';
+const OFFLINE_QUEUE_PREFIX = 'q:';
 let offlinePartition = 'public';
 let offlineDbPromise = null;
 function openOfflineDb() {
   if (offlineDbPromise) return offlineDbPromise;
   offlineDbPromise = new Promise((resolve,reject)=>{
     if(!('indexedDB' in window)) return reject(new Error('Local storage unavailable'));
-    const req=indexedDB.open(OFFLINE_DB,1);
+    const req=indexedDB.open(OFFLINE_DB,2);
     req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(OFFLINE_STORE))req.result.createObjectStore(OFFLINE_STORE,{keyPath:'key'});};
     req.onsuccess=()=>{const db=req.result;db.onversionchange=()=>{db.close();offlineDbPromise=null;};resolve(db);};
     req.onerror=()=>{offlineDbPromise=null;reject(req.error);};
   });
   return offlineDbPromise;
+}
+function makeOperationId() {
+  return 'op_' + (crypto.randomUUID ? crypto.randomUUID().replace(/-/g,'') : Date.now().toString(36)+Math.random().toString(36).slice(2));
+}
+async function queueOfflineWrite(method,path,body) {
+  if (!state.me || state.me.type !== 'school' || !['POST'].includes(method) || !['/finance/receipts','/finance/expenses'].includes(path)) return null;
+  const operationId = body?._operationId || makeOperationId();
+  const payload = { ...(body || {}), _operationId: operationId };
+  const key = OFFLINE_QUEUE_PREFIX + offlinePartition + ':' + operationId;
+  await offlinePut(key, { method, path, body: payload, operationId, queuedAt: Date.now(), partition: offlinePartition });
+  document.body.classList.add('offline-mode');
+  toast('Saved on this device. This operation will sync automatically when you reconnect.');
+  updateConnectionStatus();
+  return { queued: true, operationId };
+}
+async function pendingOfflineWrites() {
+  const db=await openOfflineDb();
+  return new Promise((resolve,reject)=>{
+    const rows=[], q=db.transaction(OFFLINE_STORE,'readonly').objectStore(OFFLINE_STORE).openCursor();
+    q.onsuccess=()=>{const c=q.result;if(!c)return;if(String(c.key).startsWith(OFFLINE_QUEUE_PREFIX+offlinePartition+':'))rows.push({key:c.key,...c.value});c.continue();};
+    q.onerror=()=>reject(q.error);q.transaction.oncomplete=()=>resolve(rows.sort((a,b)=>a.queuedAt-b.queuedAt));
+  });
+}
+async function deleteOfflineWrite(key) {
+  const db=await openOfflineDb();
+  return new Promise((resolve,reject)=>{const tx=db.transaction(OFFLINE_STORE,'readwrite');tx.objectStore(OFFLINE_STORE).delete(key);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+}
+let offlineSyncRunning=false;
+async function syncOfflineWrites() {
+  if(offlineSyncRunning || !navigator.onLine || !state.me || state.me.type!=='school' || !state.csrf) return;
+  offlineSyncRunning=true;
+  try {
+    const queue=await pendingOfflineWrites();
+    let synced=0;
+    for(const item of queue){
+      if(!navigator.onLine || item.partition!==offlinePartition) break;
+      try{
+        const res=await fetch('/api'+item.path,{method:item.method,credentials:'same-origin',cache:'no-store',headers:{'content-type':'application/json','x-csrf-token':state.csrf,'x-idempotency-key':item.operationId},body:JSON.stringify(item.body)});
+        const data=await res.json().catch(()=>({}));
+        if(!res.ok){
+          // Keep rejected items for review; never silently discard a failed money operation.
+          toast('A saved offline operation needs attention: '+(data.error||'server rejected it'),true);
+          break;
+        }
+        await deleteOfflineWrite(item.key); synced++;
+      }catch(_){break;}
+    }
+    if(synced){await offlineInvalidatePartition();toast(synced+' saved offline operation'+(synced===1?'':'s')+' synchronised.');}
+  } finally {offlineSyncRunning=false;updateConnectionStatus();}
 }
 async function offlineGet(key,maxAge=7*86400000) {
   const db=await openOfflineDb();
@@ -83,7 +133,11 @@ async function api(method, path, body) {
   try {
     let res;
     try { res = await fetch('/api' + path, { method, credentials:'same-origin', cache:'no-store', headers:{'content-type':'application/json',...(state.csrf?{'x-csrf-token':state.csrf}:{})}, body:body?JSON.stringify(body):undefined }); }
-    catch(networkError) { if(method==='GET'){const cached=await cachedOfflineResponse(path);if(cached!==null){document.body.classList.add('offline-mode');return cached;}} throw new Error(method==='GET'?'Offline: this information has not been saved on this device yet.':'You are offline. This change has NOT been submitted. Reconnect and try again.'); }
+    catch(networkError) {
+      if(method==='GET'){const cached=await cachedOfflineResponse(path);if(cached!==null){document.body.classList.add('offline-mode');return cached;}}
+      if(method!=='GET'){const queued=await queueOfflineWrite(method,path,body);if(queued)return queued;}
+      throw new Error(method==='GET'?'Offline: this information has not been saved on this device yet.':'You are offline. This change has NOT been submitted. Reconnect and try again.');
+    }
     let data=null;try{data=await res.json();}catch(e){}
     if(res.status===401&&state.me&&!path.includes('/login')){state.me=null;state.csrf=null;location.hash='#/login';}
     if(!res.ok)throw Object.assign(new Error((data&&data.error)||'Request failed'),{status:res.status});
@@ -1738,7 +1792,7 @@ function updateConnectionStatus() {
   const notice=document.querySelector('#offline-notice');if(notice)notice.hidden=navigator.onLine;
   el.dataset.online = navigator.onLine ? '1' : '0'; el.hidden = false;
 }
-window.addEventListener('online', updateConnectionStatus);
+window.addEventListener('online', () => { updateConnectionStatus(); syncOfflineWrites(); });
 window.addEventListener('offline', updateConnectionStatus);
 updateConnectionStatus();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
