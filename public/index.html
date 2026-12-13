@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Acadex | School Management System</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" as="image" href="/assets/scholarlink-logo.svg">
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#0F294A">
   <meta name="description" content="Acadex school management system for student records, fees, receipts and reports.">
@@ -14,9 +15,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="styles.css?v=20261213-acadex-brand">
+  <link rel="stylesheet" href="styles.css?v=20261213-acadex-first-screen">
 </head>
 <body>
+  <div id="boot-screen" aria-label="Acadex is starting"><img src="/assets/scholarlink-logo.svg" alt="Acadex School Management System"></div>
+  <style>#boot-screen{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;background:#fff}#boot-screen img{display:block;width:min(260px,72vw);height:auto;max-height:90px;object-fit:contain}#boot-screen[hidden]{display:none}</style>
   <a class="skip" href="#main">Skip to content</a>
   <div id="splash" aria-hidden="true" data-style="centered" hidden>
     <div class="inner"><img class="logo" id="splash-logo" alt="" hidden><div id="splash-name">School Management System</div><div id="splash-tag"></div><div class="bar"></div></div>
@@ -28,6 +31,6 @@
   <div id="toasts" role="status" aria-live="polite"></div>
   <div id="connection-status" class="connection-status" role="status" aria-live="polite" hidden></div>
   <button id="pwa-install" class="pwa-install" type="button" hidden>Install app</button>
-  <script src="app.js?v=20261213-acadex-brand"></script>
+  <script src="app.js?v=20261213-acadex-first-screen"></script>
 </body>
 </html>
