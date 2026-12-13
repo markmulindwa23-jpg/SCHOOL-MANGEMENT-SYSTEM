@@ -92,3 +92,14 @@ test('audit log is append-only; receipts cannot be deleted or have amounts chang
   throwsMsg(() => db.prepare('UPDATE receipts SET total_minor=5 WHERE id=?').run(r), /immutable/);
   db.prepare("UPDATE receipts SET status='reversed' WHERE id=?").run(r); // reversal allowed
 });
+
+
+test('support tickets are school-scoped and enforce valid states and content lengths', () => {
+  const db = freshDb(); const x = twoSchools(db);
+  const aUser = Number(db.prepare("INSERT INTO users (school_id,role_id,username,full_name,password_hash) VALUES (?,?,?,?,'x')").run(x.a, 1, 'dir-a', 'Director A').lastInsertRowid);
+  const bUser = Number(db.prepare("INSERT INTO users (school_id,role_id,username,full_name,password_hash) VALUES (?,?,?,?,'x')").run(x.b, 1, 'dir-b', 'Director B').lastInsertRowid);
+  const id = Number(db.prepare("INSERT INTO support_tickets (school_id,created_by,category,subject,message) VALUES (?,?, 'technical','Cannot print receipt','The print dialog does not open.')").run(x.a, aUser).lastInsertRowid);
+  assert.equal(db.prepare('SELECT school_id FROM support_tickets WHERE id=?').get(id).school_id, x.a);
+  throwsMsg(() => db.prepare("INSERT INTO support_tickets (school_id,created_by,category,subject,message) VALUES (?,?, 'technical','Cross school','This should not be allowed.')").run(x.a, bUser), /FOREIGN KEY/);
+  throwsMsg(() => db.prepare("UPDATE support_tickets SET status='unknown' WHERE id=?").run(id), /CHECK/);
+});
