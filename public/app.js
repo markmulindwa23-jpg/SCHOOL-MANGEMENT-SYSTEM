@@ -1550,7 +1550,10 @@ async function renderNow() {
     if (state.me.type === 'platform') fn = platformRoutes[path];
     else {
       const m = path.match(/^\/students\/(\d+)$/);
-      if (m && can('students.read')) return await studentPage(+m[1]);
+      if (m && can('students.read')) {
+        shell(pageHead('Student record', 'Loading student details…') + '<section class="panel" role="status" aria-live="polite"><p class="muted">Loading student and account information…</p><div class="loading-lines" aria-hidden="true"><div></div><div></div><div></div></div></section>');
+        return await studentPage(+m[1]);
+      }
       if (!needFor[path] || can(needFor[path])) fn = schoolRoutes[path];
     }
     if (!fn) { shell(pageHead('Page not available', '') + `<div class="panel">${empty('You cannot open this page', 'It does not exist, or your account does not have access. Use the menu to continue.')}</div>`); return; }
