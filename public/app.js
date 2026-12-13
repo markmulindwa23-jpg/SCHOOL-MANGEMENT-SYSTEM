@@ -533,6 +533,7 @@ function shell(inner) {
     <section class="tool-panel" id="notice-panel" role="dialog" aria-label="Notifications" hidden></section>
     <section class="tool-panel help-panel" id="help-panel" role="dialog" aria-label="Help centre" hidden></section>
   </div>`;
+  updateConnectionStatus();
   applyPrefs(); fillMenuPanel();
   const nav = $('#top-main-nav');
   if (nav && window.ResizeObserver) new ResizeObserver(() => placeNavIndicator(false)).observe(nav);
@@ -1533,6 +1534,7 @@ async function boot() {
   }
   await publicThemeReady;
   if (!me) return false;
+  if (!navigator.onLine) document.body.classList.add('offline-mode');
 
   state.me = me;
   state.csrf = me.csrfToken;
