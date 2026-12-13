@@ -367,14 +367,14 @@ function getPrefs() {
   // One-time reset: restore the original full-height left navigation for existing devices.
   // Keep the user's theme choice; only reset saved sidebar layout preferences.
   try {
-    if (localStorage.getItem('sms.nav-layout-reset-v3') !== '1') {
+    if (localStorage.getItem('sms.nav-layout-reset-v4') !== '1') {
       const saved = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {};
-      localStorage.setItem('sms.prefs', JSON.stringify({ ...saved, pos: pick(saved.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(saved.align, ['start', 'middle', 'end'], 'start'), pinned: true, labels: true }));
+      localStorage.setItem('sms.prefs', JSON.stringify({ ...saved, pos: pick(saved.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(saved.align, ['start', 'middle', 'end'], 'start'), pinned: false, labels: false }));
       localStorage.setItem('sms.nav-layout-reset-v3', '1');
     }
   } catch (e) { /* storage unavailable */ }
   let p = {}; try { p = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {}; } catch (e) { p = {}; }
-  return { pos: pick(p.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(p.align, ['start', 'middle', 'end'], 'middle'), pinned: p.pinned !== false, labels: p.labels !== false, mode: pick(p.mode, ['light', 'dark', 'glass', 'auto'], null), preset: PRESETS.some((x) => x.id === p.preset) ? p.preset : '' };
+  return { pos: pick(p.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(p.align, ['start', 'middle', 'end'], 'middle'), pinned: p.pinned === true, labels: p.labels === true, mode: pick(p.mode, ['light', 'dark', 'glass', 'auto'], null), preset: PRESETS.some((x) => x.id === p.preset) ? p.preset : '' };
 }
 function setPref(k, v) {
   const p = { ...getPrefs(), [k]: v };
@@ -400,8 +400,14 @@ function menuPanelHtml() {
   const me = state.me || {}, role = me.type === 'platform' ? 'Platform owner' : me.role || '';
   return `<div class="mp-head profile-card-head">${photoMarkup(me.photoData || me.photo_data, me.name, 'avatar profile-menu-avatar')}<div class="profile-menu-info"><b>${esc(me.name || '')}</b><small>${esc(role)}</small>${me.type === 'school' ? '<button type="button" class="profile-photo-action" id="profile-photo-change">Update profile photo</button>' : ''}</div></div>
     <h4>Appearance</h4><div class="opts four">${[['light', 'Light', 'sun'], ['dark', 'Dark', 'moon'], ['auto', 'Device', 'auto']].map(([v,l,ic]) => opt('mode',v,l,ic,cur===v)).join('')}</div>
+    <h4>Navigation</h4>
+    <div class="dock-options" role="group" aria-label="Navigation position">
+      ${[['left','Left'],['right','Right']].map(([v,l]) => opt('pos',v,l,v==='left'?'pleft':'pright',p.pos===v)).join('')}
+    </div>
+    <label class="pref-check"><input type="checkbox" data-pref="labels" ${p.labels?'checked':''}> Show navigation labels</label>
+    <button type="button" class="btn alt pin-menu-action" id="pin-toggle" aria-pressed="${p.pinned}">${icon('pin')}<span class="lbl">${p.pinned?'Pinned open':'Pin menu open'}</span></button>
     <h4>Colour themes</h4><div class="menu-presets">${PRESETS.map((x) => `<button type="button" class="menu-preset" data-pref="preset" data-val="${x.id}" aria-pressed="${p.preset === x.id}"><span class="menu-preset-swatches"><i style="background:${x.t.sidebar}"></i><i style="background:${x.t.primary}"></i><i style="background:${x.t.accent}"></i></span><span>${esc(x.label)}</span></button>`).join('')}</div>
-    <p class="muted mp-note">Your appearance preference is saved on this device. School branding and sign-in settings are managed separately.</p>
+    <p class="muted mp-note">Your navigation and appearance preferences are saved on this device. School branding and sign-in settings are managed separately.</p>
     <button class="btn alt" id="menu-logout" type="button">Sign out</button>`;
 }
 function fillMenuPanel() { const el = document.querySelector('#menu-panel'); if (el) el.innerHTML = menuPanelHtml(); }
@@ -696,6 +702,7 @@ function shell(inner) {
       </div>
     </header>
     <aside class="side reference-side" aria-label="Main navigation">
+      <button type="button" id="side-grip" class="side-grip" aria-label="Drag to move navigation" title="Drag to move navigation">⠿</button>
       <div class="reference-menu-caption">Menu <span aria-hidden="true">⌄</span></div>
       <nav id="top-main-nav" aria-label="Main navigation">${links}</nav>
       <div class="reference-side-foot"><span class="reference-foot-icon">${icon('school')}</span><b>${esc(platform ? 'Platform workspace' : (state.school?.name || 'School workspace'))}</b><small>School management system</small></div>
