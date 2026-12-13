@@ -372,7 +372,7 @@ async function openHelp() {
     const host = $('#help-contacts'); if (!host || !panel.isConnected) return;
     host.innerHTML = contacts.length ? contacts.map(c => {
       const digits = String(c.phone || '').replace(/\D/g, '');
-      const wa = digits ? (digits.startsWith('0') ? '256' + digits.slice(1) : digits) : '';
+      const wa = digits ? (digits.startsWith('0') ? '256' + digits.slice(1) : (digits.length === 9 ? '256' + digits : digits)) : '';
       const role = roleLabel(c.role);
       return `<div class="help-contact"><span class="help-contact-avatar">${esc(String(c.full_name || '?').split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase())}</span><span class="help-contact-meta"><b>${esc(c.full_name)}</b><small>${esc(role)} · ${esc(c.phone || 'No phone number recorded')}</small></span>${wa ? `<a class="btn alt help-whatsapp" href="https://wa.me/${esc(wa)}?text=${encodeURIComponent('Hello ' + c.full_name + ', I need help with Acadex.')}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : ''}</div>`;
     }).join('') : '<p class="muted">No staff support contacts are available yet. Please ask your Director to add staff phone numbers.</p>';
