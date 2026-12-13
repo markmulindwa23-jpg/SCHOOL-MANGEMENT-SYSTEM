@@ -2505,8 +2505,8 @@ body { background:var(--ground); }
 .shell.reference-shell th { background:#f6f6f5; color:#969b97; text-transform:none; letter-spacing:0; font-size:.86rem; font-weight:450; }
 .shell.reference-shell th,.shell.reference-shell td { padding:13px 14px; }
 .shell.reference-shell .btn { border-radius:28px; padding:10px 18px; font-weight:550; }
-.shell.reference-shell .btn:not(.alt):not(.danger) { background:#94dc6b; border-color:#94dc6b; color:#14231c; }
-.shell.reference-shell .btn:not(.alt):not(.danger):hover { background:#82cc59; border-color:#82cc59; }
+.shell.reference-shell .btn:not(.alt):not(.danger) { background:var(--action); border-color:var(--action); color:var(--on-action); }
+.shell.reference-shell .btn:not(.alt):not(.danger):hover { background:var(--action-hover); border-color:var(--action-hover); }
 .shell.reference-shell input,.shell.reference-shell select,.shell.reference-shell textarea { border-radius:14px; padding:11px 13px; }
 .shell.reference-shell .tag { border-radius:20px; padding:3px 10px; }
 .shell.reference-shell .legal-foot { margin-top:26px; }
@@ -2596,8 +2596,9 @@ body.route-loading .route-progress { opacity:1; animation:route-progress 1.15s e
 }
 .shell.reference-shell .reference-side,
 .shell .side {
-  background:#fff !important;
-  border:1px solid #e9ebe8 !important;
+  background:var(--side) !important;
+  color:var(--on-side) !important;
+  border:1px solid var(--line) !important;
   box-shadow:none !important;
   -webkit-backdrop-filter:none !important;
   backdrop-filter:none !important;
@@ -2621,17 +2622,19 @@ body.route-loading .route-progress { opacity:1; animation:route-progress 1.15s e
 .shell.reference-shell .panel,
 .shell.reference-shell .facts div,
 .shell.reference-shell .table-wrap {
+  background:var(--panel) !important;
+  color:var(--ink) !important;
   box-shadow:none !important;
-  border-color:#e9ebe8 !important;
+  border-color:var(--line) !important;
 }
 .shell.reference-shell .panel { border-radius:22px !important; }
 .shell.reference-shell .facts div { border-radius:22px !important; }
 .shell.reference-shell .btn:not(.alt):not(.danger) {
-  background:#8fce68 !important; border-color:#8fce68 !important;
-  color:#17251d !important; box-shadow:none !important;
+  background:var(--action) !important; border-color:var(--action) !important;
+  color:var(--on-action) !important; box-shadow:none !important;
 }
 .shell.reference-shell .btn:not(.alt):not(.danger):hover {
-  background:#7fbd59 !important; transform:none !important;
+  background:var(--action-hover) !important; transform:none !important;
 }
 .shell.reference-shell .head h1 { letter-spacing:-.02em !important; }
 .shell.reference-shell * { text-shadow:none !important; }
