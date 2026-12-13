@@ -533,3 +533,24 @@ test('MULTI-SCHOOL: the platform owner can recover a locked-out Director of any 
   assert.equal(r.status, 200); assert.equal(r.json.mustChangePassword, true);
   // two schools can reuse the same usernames and see only their own data
 });
+
+
+test('SUPPORT DESK: staff can create and track school-scoped requests; only school managers can respond', async () => {
+  const w = await world(), a = w.a.dir, b = w.b.dir;
+  const created = await a.post('/api/school/support/tickets', { category: 'technical', subject: 'Receipt screen is slow', message: 'The receipt screen takes too long to open after I click it.' });
+  assert.equal(created.status, 201);
+  const id = created.json.id;
+  assert.equal((await a.get('/api/school/support/tickets')).json.tickets.length, 1);
+  assert.equal((await b.get('/api/school/support/tickets')).json.tickets.length, 0);
+  assert.equal((await a.post('/api/school/support/tickets', { subject: 'Bad', message: 'Short' })).status, 400);
+  const staff = await a.post('/api/school/users', { username: 'supportstaff', fullName: 'Support Staff', role: 'teacher', password: PW });
+  assert.equal(staff.status, 201);
+  const teacher = client(w.env); await teacher.login(w.a.code, 'supportstaff');
+  assert.equal((await teacher.get('/api/school/support/tickets')).json.tickets.length, 0);
+  assert.equal((await teacher.patch('/api/school/support/tickets/'+id, { status: 'resolved' })).status, 403);
+  assert.equal((await b.patch('/api/school/support/tickets/'+id, { status: 'resolved' })).status, 404);
+  assert.equal((await a.patch('/api/school/support/tickets/'+id, { status: 'in_progress', response: 'We are checking this issue.' })).status, 200);
+  const updated = (await a.get('/api/school/support/tickets')).json.tickets[0];
+  assert.equal(updated.status, 'in_progress'); assert.equal(updated.staff_response, 'We are checking this issue.');
+  assert.ok(w.env.sqlite.prepare("SELECT COUNT(*) n FROM audit_logs WHERE school_id=? AND action='support.ticket.create'").get(w.a.id).n >= 1);
+});
