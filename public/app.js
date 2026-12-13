@@ -360,22 +360,34 @@ async function openNotifications() {
 async function openHelp() {
   const panel = $('#help-panel'); if (!panel) return;
   $('#notice-panel').hidden = true; panel.hidden = false;
+  const schoolUser = state.me?.type === 'school';
   panel.innerHTML = `<div class="tool-panel-head"><b>Acadex help desk</b><button type="button" class="icon-close" data-tool-close="help-panel">×</button></div>
-    <p class="muted">Ask a question in everyday language. If you need a person, contact an active member of your school team directly.</p>
+    <p class="muted">Ask a question or send a request to your school team. You can also contact a colleague directly.</p>
     <form id="help-search"><input name="question" type="search" placeholder="For example: How do I issue a receipt?" aria-label="Ask Acadex for help"><button class="btn" type="submit">Ask</button></form>
     <div class="help-topics"><button type="button" data-help-topic="fees">Fees and receipts</button><button type="button" data-help-topic="cashbook">Cashbook</button><button type="button" data-help-topic="students">Student records</button><button type="button" data-help-topic="staff">Staff accounts</button><button type="button" data-help-topic="theme">Appearance</button></div>
     <div class="help-answer" id="help-answer">Hello ${esc((state.me?.name || '').split(' ')[0] || 'there')}. What would you like help with today?</div>
-    <section class="help-contact-section"><h3>Talk to a person</h3><p class="muted">Choose a staff member. WhatsApp opens on your device when a phone number is available.</p><div id="help-contacts" class="help-contacts"><p class="muted">Loading your school support contacts…</p></div></section>`;
+    ${schoolUser ? `<section class="help-contact-section"><h3>Report a problem</h3><p class="muted">Send a request to your school support team. You can follow its progress here.</p>
+      <form id="help-ticket-form" class="help-ticket-form">
+        <label>What is the problem about?<select name="category"><option value="technical">System or technical issue</option><option value="account">Account or sign-in</option><option value="finance">Fees or finance</option><option value="students">Student records</option><option value="academics">Classes or academics</option><option value="other">Something else</option></select></label>
+        <label>Short subject<input name="subject" maxlength="120" required minlength="4" placeholder="e.g. Receipt is not printing"></label>
+        <label>Describe what happened<textarea name="message" rows="3" maxlength="3000" required minlength="10" placeholder="Tell us what you were doing and what went wrong."></textarea></label>
+        <button class="btn" type="submit">Send support request</button><p class="err" id="help-ticket-error" role="alert"></p>
+      </form><div id="help-tickets" class="help-tickets"><p class="muted">Loading your requests…</p></div></section>
+      <section class="help-contact-section"><h3>Talk to a person</h3><p class="muted">Choose a colleague. WhatsApp opens on your device when a phone number is available.</p><div id="help-contacts" class="help-contacts"><p class="muted">Loading your school support contacts…</p></div></section>` : '<p class="muted">School support requests and contacts are available inside a school workspace.</p>'}`;
+  if (!schoolUser) return;
+  const ticketHost = $('#help-tickets');
   try {
-    if (state.me?.type !== 'school') { const host=$('#help-contacts'); if(host)host.innerHTML='<p class="muted">School support contacts appear inside a school workspace.</p>'; return; }
+    const { tickets = [] } = await api('GET', '/school/support/tickets');
+    if (ticketHost && panel.isConnected) ticketHost.innerHTML = tickets.length ? tickets.map(t => `<article class="help-ticket"><div class="help-ticket-top"><b>#${t.id} · ${esc(t.subject)}</b><span class="tag">${esc(t.status.replace('_',' '))}</span></div><small>${esc(t.category)} · ${esc(t.created_at)}</small><p>${esc(t.message)}</p>${t.staff_response ? `<div class="help-ticket-response"><b>School response${t.responded_by_name ? ' · '+esc(t.responded_by_name) : ''}</b><p>${esc(t.staff_response)}</p></div>` : ''}${state.me.perms?.includes('school.manage') ? `<div class="help-ticket-actions"><select data-ticket-status="${t.id}"><option value="open" ${t.status==='open'?'selected':''}>Open</option><option value="in_progress" ${t.status==='in_progress'?'selected':''}>In progress</option><option value="resolved" ${t.status==='resolved'?'selected':''}>Resolved</option><option value="closed" ${t.status==='closed'?'selected':''}>Closed</option></select><input data-ticket-response="${t.id}" maxlength="2000" placeholder="Optional response to staff"><button class="btn alt" data-ticket-save="${t.id}">Save</button></div>` : ''}</article>`).join('') : '<p class="muted">No support requests yet.</p>';
+  } catch (e) { if (ticketHost) ticketHost.innerHTML = '<p class="muted">Your support requests could not be loaded.</p>'; }
+  try {
     const { contacts = [] } = await api('GET', '/school/support/contacts');
     const host = $('#help-contacts'); if (!host || !panel.isConnected) return;
     host.innerHTML = contacts.length ? contacts.map(c => {
-      const digits = String(c.phone || '').replace(/\D/g, '');
+      const digits = String(c.phone || '').replace(/\\D/g, '');
       const wa = digits ? (digits.startsWith('0') ? '256' + digits.slice(1) : (digits.length === 9 ? '256' + digits : digits)) : '';
-      const role = roleLabel(c.role);
-      return `<div class="help-contact"><span class="help-contact-avatar">${esc(String(c.full_name || '?').split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase())}</span><span class="help-contact-meta"><b>${esc(c.full_name)}</b><small>${esc(role)} · ${esc(c.phone || 'No phone number recorded')}</small></span>${wa ? `<a class="btn alt help-whatsapp" href="https://wa.me/${esc(wa)}?text=${encodeURIComponent('Hello ' + c.full_name + ', I need help with Acadex.')}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : ''}</div>`;
-    }).join('') : '<p class="muted">No staff support contacts are available yet. Please ask your Director to add staff phone numbers.</p>';
+      return `<div class="help-contact"><span class="help-contact-avatar">${esc(String(c.full_name || '?').split(/\\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase())}</span><span class="help-contact-meta"><b>${esc(c.full_name)}</b><small>${esc(roleLabel(c.role))} · ${esc(c.phone || 'No phone number recorded')}</small></span>${wa ? `<a class="btn alt help-whatsapp" href="https://wa.me/${esc(wa)}?text=${encodeURIComponent('Hello ' + c.full_name + ', I need help with Acadex.')}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : ''}</div>`;
+    }).join('') : '<p class="muted">No staff support contacts are available yet. Ask your Director to add staff phone numbers.</p>';
   } catch (e) { const host=$('#help-contacts'); if(host)host.innerHTML='<p class="muted">Support contacts could not be loaded. Please try again later.</p>'; }
 }
 function answerHelp(q) {
