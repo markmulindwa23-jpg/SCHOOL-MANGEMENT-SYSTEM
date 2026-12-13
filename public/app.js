@@ -495,7 +495,26 @@ function onUiClick(e) {
 }
 function initUi() {
   document.addEventListener('click', onUiClick);
-  document.addEventListener('submit', (e) => { if (e.target?.id === 'help-search') { e.preventDefault(); answerHelp(formData(e.target).question); } });
+  document.addEventListener('submit', async (e) => {
+    if (e.target?.id === 'help-search') { e.preventDefault(); answerHelp(formData(e.target).question); return; }
+    if (e.target?.id === 'help-ticket-form') {
+      e.preventDefault(); const form=e.target, err=$('#help-ticket-error');
+      const submit=form.querySelector('button[type="submit"]'); if(submit)submit.disabled=true;
+      if(err)err.textContent='';
+      try { const d=formData(form); await api('POST','/school/support/tickets',d); form.reset(); toast('Your support request has been sent.'); await openHelp(); }
+      catch(ex){if(err)err.textContent=ex.message||'Could not send the request.';}
+      finally{if(submit&&submit.isConnected)submit.disabled=false;}
+    }
+  });
+  document.addEventListener('click', async (e) => {
+    const b=e.target.closest && e.target.closest('[data-ticket-save]');
+    if(!b)return;
+    const id=b.dataset.ticketSave, status=document.querySelector('[data-ticket-status="'+id+'"]')?.value;
+    const response=document.querySelector('[data-ticket-response="'+id+'"]')?.value || '';
+    b.disabled=true;
+    try{await api('PATCH','/school/support/tickets/'+id,{status,response:response.trim()||null});toast('Support request updated.');await openHelp();}
+    catch(ex){toast(ex.message||'Could not update the request.',true);b.disabled=false;}
+  });
   document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-help-topic]'); if (b) answerHelp(b.dataset.helpTopic); });
   document.addEventListener('change', (e) => { const c = e.target.closest && e.target.closest('input[data-pref]'); if (c) setPref(c.dataset.pref, c.checked); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { const p = document.querySelector('#menu-panel'); if (p && !p.hidden) { p.hidden = true; const o = document.querySelector('#menu-open'); if (o) { o.setAttribute('aria-expanded', 'false'); o.focus(); } } } });
