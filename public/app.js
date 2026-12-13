@@ -1100,20 +1100,33 @@ async function setupPage() {
 }
 
 /* ---------- appearance page (Director, and platform owner for the platform default) ---------- */
-function shrinkLogo(file, maxSide = 256, mime = 'image/png', maxChars = 0) {
+function shrinkLogo(file, maxSide = 256, mime = 'image/webp', maxChars = 115000) {
   return new Promise((resolve, reject) => {
-    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return reject(new Error('Choose a PNG, JPEG or WebP image'));
+    if (!file || !/^image\/(png|jpeg|webp)$/.test(file.type)) return reject(new Error('Choose a PNG, JPEG or WebP image'));
     const url = URL.createObjectURL(file), img = new Image();
     img.onload = () => {
-      const k = Math.min(1, maxSide / Math.max(img.width, img.height)), c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-      let q = 0.85, out = c.toDataURL(mime, q);
-      while (maxChars && out.length > maxChars && q > 0.3) { q -= 0.1; out = c.toDataURL(mime, q); }
-      if (maxChars && out.length > maxChars) return reject(new Error('That photo is too detailed. Try a smaller picture.'));
-      resolve(out);
+      URL.revokeObjectURL(url);
+      let scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+      let out = '';
+      // WebP keeps transparent logos transparent and supports real quality compression.
+      // Reduce dimensions as well as quality so the result always fits the server limit.
+      for (let pass = 0; pass < 7; pass++) {
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * scale));
+        c.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = c.getContext('2d');
+        if (!ctx) return reject(new Error('Your browser could not prepare this image'));
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        for (let q = 0.9; q >= 0.45; q -= 0.1) {
+          out = c.toDataURL(mime, q);
+          if (out.length <= maxChars) return resolve(out);
+        }
+        // Some browsers do not encode WebP and silently return PNG; retry smaller.
+        scale *= 0.78;
+      }
+      reject(new Error('This image is still too large. Choose a smaller or simpler picture.'));
     };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('That image could not be read')); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('That image could not be read. Try another PNG, JPEG or WebP file.')); };
     img.src = url;
   });
 }
@@ -1179,7 +1192,7 @@ async function appearancePage() {
   }));
   $('#f-logofile').addEventListener('change', async (e) => {
     const f = e.target.files[0]; if (!f) return;
-    try { draft.logo = await shrinkLogo(f); sync(); preview(); $('#aperr').textContent = ''; } catch (err) { $('#aperr').textContent = err.message; }
+    try { draft.logo = await shrinkLogo(f, 256, 'image/webp', 115000); sync(); preview(); $('#aperr').textContent = ''; } catch (err) { $('#aperr').textContent = err.message; }
   });
   $('#logoclear').addEventListener('click', () => { draft.logo = null; sync(); preview(); });
   $('#f-loginfile').addEventListener('change', async (e) => {
