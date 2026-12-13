@@ -2447,9 +2447,9 @@ body { background:var(--ground); }
 .reference-search .ic { width:18px; height:18px; }
 .reference-search kbd { margin-left:auto; border:1px solid #ececea; border-radius:6px; padding:1px 5px; font:inherit; font-size:.72rem; color:#a1a5a2; }
 .top-actions { display:flex; align-items:center; gap:12px; }
-.top-action { width:46px; height:46px; display:grid; place-items:center; border:0; border-radius:50%; background:#f7f7f6; color:#161b18; position:relative; }
+.top-action { width:46px; height:46px; display:grid; place-items:center; border:0; border-radius:50%; background:var(--soft); color:var(--ink); position:relative; }
 .top-action .ic { width:20px; height:20px; }
-.top-user { display:flex; align-items:center; gap:10px; padding:5px 12px 5px 6px; border:0; border-radius:28px; background:#f7f7f6; color:#171918; font:inherit; cursor:pointer; }
+.top-user { display:flex; align-items:center; gap:10px; padding:5px 12px 5px 6px; border:0; border-radius:28px; background:var(--soft); color:var(--ink); font:inherit; cursor:pointer; }
 .top-user .avatar { width:36px; height:36px; background:#dce7df; color:#214f43; }
 .top-user-label { display:block; text-align:left; }
 .top-user-label b { font-weight:600; }
@@ -2465,11 +2465,11 @@ body { background:var(--ground); }
 .reference-side nav .grp { margin:0; }
 .reference-side nav .gh { margin:10px 0 4px; padding:7px 8px; color:#999e9a; font-size:.82rem; font-weight:500; letter-spacing:0; text-transform:none; }
 .reference-side nav .gh .ic { width:14px; height:14px; }
-.reference-side nav a { min-height:46px; padding:10px 12px; gap:13px; border-radius:28px; color:#191d1a; font-size:.98rem; font-weight:450; }
-.reference-side nav a .ic { width:20px; height:20px; color:#1c2420; }
-.reference-side nav a:hover { background:#f7f7f6; }
-.reference-side nav a[aria-current="page"] { background:#f0f1ef; color:#151a17; font-weight:600; }
-.reference-side nav a[aria-current="page"] .ic { color:#151a17; }
+.reference-side nav a { min-height:46px; padding:10px 12px; gap:13px; border-radius:28px; color:var(--on-side); font-size:.98rem; font-weight:450; }
+.reference-side nav a .ic { width:20px; height:20px; color:var(--side-icon); }
+.reference-side nav a:hover { background:var(--nav-hover); }
+.reference-side nav a[aria-current="page"] { background:var(--nav-active); color:var(--on-nav-active); font-weight:600; }
+.reference-side nav a[aria-current="page"] .ic { color:var(--on-nav-active); }
 .reference-side .nav-ind { display:none; }
 .reference-side .grp.closed .gi { grid-template-rows:1fr; }
 .reference-side .grp.closed .gh .ic { transform:rotate(0); }
