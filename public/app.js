@@ -112,7 +112,18 @@ async function offlineInvalidatePartition() {
     });
   } catch (_) {}
 }
-async function offlineClear() { try{const db=await openOfflineDb();await new Promise((resolve,reject)=>{const tx=db.transaction(OFFLINE_STORE,'readwrite');tx.objectStore(OFFLINE_STORE).clear();tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();}catch(_){} }
+async function offlineClear() {
+  // Sign-out clears cached private records but preserves unsent operations.
+  // They remain partitioned to the original account and sync only after that user signs back in.
+  try{
+    const db=await openOfflineDb();
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(OFFLINE_STORE,'readwrite'), store=tx.objectStore(OFFLINE_STORE), req=store.openCursor();
+      req.onsuccess=()=>{const c=req.result;if(!c)return;if(!String(c.key).startsWith(OFFLINE_QUEUE_PREFIX))c.delete();c.continue();};
+      tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+    });
+  }catch(_){}
+}
 function offlineKey(path){return 'p:'+offlinePartition+':'+path;}
 async function cachedOfflineResponse(path){try{return await offlineGet(offlineKey(path));}catch(_){return null;}}
 async function saveOfflineResponse(path,data){try{await offlinePut(offlineKey(path),data);}catch(_){/* storage unavailable or full */}}
