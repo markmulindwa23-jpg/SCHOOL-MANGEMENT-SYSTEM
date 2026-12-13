@@ -324,7 +324,7 @@ function menuPanelHtml() {
   const p = getPrefs(), cur = effMode();
   const opt = (g, v, label, ic, on) => `<button type="button" class="opt" data-pref="${g}" data-val="${v}" aria-pressed="${on}">${ic ? icon(ic) : ''}<span>${label}</span></button>`;
   const me = state.me || {}, role = me.type === 'platform' ? 'Platform owner' : me.role || '';
-  return `<div class="mp-head">${photoMarkup(me.photoData || me.photo_data, me.name, 'avatar')}<div><b>${esc(me.name || '')}</b><small>${esc(role)}</small></div></div>
+  return `<div class="mp-head profile-card-head">${photoMarkup(me.photoData || me.photo_data, me.name, 'avatar profile-menu-avatar')}<div class="profile-menu-info"><b>${esc(me.name || '')}</b><small>${esc(role)}</small><button type="button" class="profile-photo-action" id="profile-photo-change">Update profile photo</button></div></div>
     <h4>Appearance</h4><div class="opts four">${[['light', 'Light', 'sun'], ['dark', 'Dark', 'moon'], ['auto', 'Device', 'auto']].map(([v,l,ic]) => opt('mode',v,l,ic,cur===v)).join('')}</div>
     <h4>Colour themes</h4><div class="menu-presets">${PRESETS.map((x) => `<button type="button" class="menu-preset" data-pref="preset" data-val="${x.id}" aria-pressed="${p.preset === x.id}"><span class="menu-preset-swatches"><i style="background:${x.t.sidebar}"></i><i style="background:${x.t.primary}"></i><i style="background:${x.t.accent}"></i></span><span>${esc(x.label)}</span></button>`).join('')}</div>
     <p class="muted mp-note">Your appearance preference is saved on this device. School branding and sign-in settings are managed separately.</p>
@@ -357,10 +357,25 @@ async function openNotifications() {
   const dot = $('#notice-dot'); if (dot) dot.hidden = !items.length;
   $('#notice-refresh')?.addEventListener('click', openNotifications);
 }
-function openHelp() {
+async function openHelp() {
   const panel = $('#help-panel'); if (!panel) return;
   $('#notice-panel').hidden = true; panel.hidden = false;
-  panel.innerHTML = `<div class="tool-panel-head"><b>School system help</b><button type="button" class="icon-close" data-tool-close="help-panel">×</button></div><p class="muted">Ask a question or choose a topic. This built-in guide works without an external AI service.</p><form id="help-search"><input name="question" type="search" placeholder="How do I issue a receipt?" aria-label="Ask for help"><button class="btn" type="submit">Ask</button></form><div class="help-topics"><button type="button" data-help-topic="school code">School code and sign-in link</button><button type="button" data-help-topic="fees">Fees and receipts</button><button type="button" data-help-topic="cashbook">Cashbook and ledger</button><button type="button" data-help-topic="theme">Themes and navigation</button><button type="button" data-help-topic="staff">Staff accounts and permissions</button></div><div class="help-answer" id="help-answer">I can guide you through common tasks in this school system.</div>`;
+  panel.innerHTML = `<div class="tool-panel-head"><b>Acadex help desk</b><button type="button" class="icon-close" data-tool-close="help-panel">×</button></div>
+    <p class="muted">Ask a question in everyday language. If you need a person, contact an active member of your school team directly.</p>
+    <form id="help-search"><input name="question" type="search" placeholder="For example: How do I issue a receipt?" aria-label="Ask Acadex for help"><button class="btn" type="submit">Ask</button></form>
+    <div class="help-topics"><button type="button" data-help-topic="fees">Fees and receipts</button><button type="button" data-help-topic="cashbook">Cashbook</button><button type="button" data-help-topic="students">Student records</button><button type="button" data-help-topic="staff">Staff accounts</button><button type="button" data-help-topic="theme">Appearance</button></div>
+    <div class="help-answer" id="help-answer">Hello ${esc((state.me?.name || '').split(' ')[0] || 'there')}. What would you like help with today?</div>
+    <section class="help-contact-section"><h3>Talk to a person</h3><p class="muted">Choose a staff member. WhatsApp opens on your device when a phone number is available.</p><div id="help-contacts" class="help-contacts"><p class="muted">Loading your school support contacts…</p></div></section>`;
+  try {
+    const { contacts = [] } = await api('GET', '/school/support/contacts');
+    const host = $('#help-contacts'); if (!host || !panel.isConnected) return;
+    host.innerHTML = contacts.length ? contacts.map(c => {
+      const digits = String(c.phone || '').replace(/\D/g, '');
+      const wa = digits ? (digits.startsWith('0') ? '256' + digits.slice(1) : digits) : '';
+      const role = roleLabel(c.role);
+      return `<div class="help-contact"><span class="help-contact-avatar">${esc(String(c.full_name || '?').split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase())}</span><span class="help-contact-meta"><b>${esc(c.full_name)}</b><small>${esc(role)} · ${esc(c.phone || 'No phone number recorded')}</small></span>${wa ? `<a class="btn alt help-whatsapp" href="https://wa.me/${esc(wa)}?text=${encodeURIComponent('Hello ' + c.full_name + ', I need help with Acadex.')}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : ''}</div>`;
+    }).join('') : '<p class="muted">No staff support contacts are available yet. Please ask your Director to add staff phone numbers.</p>';
+  } catch (e) { const host=$('#help-contacts'); if(host)host.innerHTML='<p class="muted">Support contacts could not be loaded. Please try again later.</p>'; }
 }
 function answerHelp(q) {
   const v = String(q || '').toLowerCase(); let answer = 'Try asking about school sign-in, fees, receipts, the cashbook, student ledgers, themes, navigation or staff accounts.';
@@ -559,6 +574,7 @@ function shell(inner) {
       <div class="top-actions">
         <button type="button" class="top-action" id="notice-open" title="Notifications" aria-label="Notifications">${icon('bell')}<span class="notice-dot" id="notice-dot" hidden></span></button>
         <button type="button" class="top-action" id="help-open" title="Help centre" aria-label="Help centre">${icon('help')}</button>
+        <button type="button" class="btn alt top-signout" id="logout" title="Sign out of Acadex">${icon('logout')}<span>Sign out</span></button>
         <button type="button" class="top-user" id="menu-open" aria-haspopup="dialog" aria-expanded="false" title="Account, appearance and sign out">${photoMarkup(state.me.photoData || state.me.photo_data, state.me.name, 'avatar')}<span class="top-user-label"><b>${esc(state.me.name)}</b><small>${esc(platform ? 'Platform owner' : state.me.role)}</small></span><span aria-hidden="true">⌄</span></button>
       </div>
     </header>
