@@ -1699,6 +1699,8 @@ fillSplash(state.theme);
 // Render the public login immediately; network-dependent session and theme checks
 // must not leave the page blank while the API is responding.
 render();
+// The static white boot screen is only needed until the first app view is painted.
+document.getElementById('boot-screen')?.remove();
 boot().then(render).catch((error) => {
   console.error('Application startup could not complete', error);
   render();
