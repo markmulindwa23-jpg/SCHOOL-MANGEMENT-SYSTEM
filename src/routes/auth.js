@@ -85,9 +85,10 @@ auth.post('/logout', authenticate, async (c) => {
   return c.json({ ok: true });
 });
 
-auth.get('/me', authenticate, (c) => {
+auth.get('/me', authenticate, async (c) => {
   const a = c.get('auth');
-  return c.json({ type: a.type, id: a.id, name: a.name, role: a.role ?? 'platform', schoolId: a.schoolId ?? null, permissions: a.perms ?? [], csrfToken: a.session.csrf_token });
+  const photo = a.type === 'school' ? await c.env.DB.prepare('SELECT photo_data FROM users WHERE id=? AND school_id=?').bind(a.id, a.schoolId).first() : null;
+  return c.json({ type: a.type, id: a.id, name: a.name, role: a.role ?? 'platform', schoolId: a.schoolId ?? null, permissions: a.perms ?? [], photoData: photo?.photo_data || null, csrfToken: a.session.csrf_token });
 });
 
 auth.post('/change-password', authenticate, async (c) => {
