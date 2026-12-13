@@ -24,6 +24,29 @@ school.get('/support/contacts', async (c) => {
   return c.json({ contacts: results });
 });
 
+// Optional Cloudflare Workers AI assistant. It receives only the user's question, never school records.
+school.post('/support/assistant', async (c) => {
+  const b = await c.req.json().catch(() => ({}));
+  const question = str(b.message, 1000);
+  if (!question || question.length < 2) return c.json({ error: 'Please enter a question.' }, 400);
+  if (!c.env.AI || typeof c.env.AI.run !== 'function') return c.json({ error: 'The AI assistant is not enabled for this deployment yet.' }, 503);
+  try {
+    const result = await c.env.AI.run('@cf/meta/llama-3.1-8b-instruct', {
+      messages: [
+        { role: 'system', content: 'You are Acadex Help, a friendly and practical assistant for a Ugandan school management system. Explain how to use common features such as student records, fees, receipts, cashbooks, expenses, staff accounts, permissions, appearance and offline sync. Use short clear steps and plain English. Never claim you have changed records, sent messages, issued receipts, or accessed the school database. You have no access to private student, parent, staff, finance or school records. If a question needs a human decision or account-specific data, direct the user to their Director, Bursar or school office. Do not request passwords, PINs or payment card details.' },
+        { role: 'user', content: question }
+      ],
+      max_tokens: 350
+    });
+    const answer = typeof result?.response === 'string' ? result.response.trim() : '';
+    if (!answer) return c.json({ error: 'The assistant did not return an answer. Please try again.' }, 502);
+    return c.json({ answer });
+  } catch (e) {
+    console.error('Acadex AI assistant error', e);
+    return c.json({ error: 'The assistant is temporarily unavailable. Please use the help topics or contact your school team.' }, 503);
+  }
+});
+
 // Support requests are visible only within the signed-in user's school.
 school.get('/support/tickets', async (c) => {
   const a = c.get('auth');
