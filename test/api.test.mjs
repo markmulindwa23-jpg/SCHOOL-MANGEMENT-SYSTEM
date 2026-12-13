@@ -57,8 +57,11 @@ test('DASHBOARD ANALYTICS: filters real fee allocations, balances and admissions
   const w = await world(), A = await seedAcademics(w.a.dir), B = await seedAcademics(w.b.dir);
   const student = (await admit(w.a.dir, 'Amina', A.classId)).json.id;
   await w.a.dir.post('/api/finance/charges', { studentId: student, termId: A.termId, feeItemId: A.feeItemId, amountMinor: 300000 });
-  const receipt = await w.a.dir.post('/api/finance/receipts', { payerName: 'Parent A', method: 'cash', cashbookId: A.cashbookId, allocations: [{ studentId: student, amountMinor: 100000 }] });
+  const receiptBody = { payerName: 'Parent A', method: 'cash', cashbookId: A.cashbookId, allocations: [{ studentId: student, amountMinor: 100000 }], _operationId: 'offline_receipt_operation_001' };
+  const receipt = await w.a.dir.post('/api/finance/receipts', receiptBody);
   assert.equal(receipt.status, 201);
+  const replayedReceipt = await w.a.dir.post('/api/finance/receipts', receiptBody);
+  assert.equal(replayedReceipt.status, 200); assert.equal(replayedReceipt.json.receiptNo, receipt.json.receiptNo); assert.equal(replayedReceipt.json.duplicate, true);
   const dashboard = await w.a.dir.get('/api/finance/reports/dashboard?yearId=1&classId='+A.classId);
   assert.equal(dashboard.status, 200);
   assert.ok(dashboard.json.collections.some(x => x.amountMinor === 100000));
@@ -442,7 +445,7 @@ test('EXPENSES: request, approve, reject and reverse post balanced entries and r
   await mk('bur1', 'bursar'); await mk('tea1', 'teacher');
   const Bu = client(w.env); await Bu.login(w.a.code, 'bur1'); const T = client(w.env); await T.login(w.a.code, 'tea1');
   const accs = (await d.get('/api/finance/accounts')).json.accounts, util = accs.find((x) => x.code === '5100').id, incomeAcc = accs.find((x) => x.code === '4000').id;
-  const body = { expenseAccountId: util, cashbookId: A.cashbookId, amountMinor: 120000, payee: 'UMEME', description: 'Electricity for November' };
+  const body = { expenseAccountId: util, cashbookId: A.cashbookId, amountMinor: 120000, payee: 'UMEME', description: 'Electricity for November', _operationId: 'offline_expense_operation_001' };
 
   // validation and roles
   assert.equal((await T.post('/api/finance/expenses', body)).status, 403);                                   // teachers cannot request
@@ -454,6 +457,8 @@ test('EXPENSES: request, approve, reject and reverse post balanced entries and r
   assert.equal((await Bu.post('/api/finance/expenses', { ...body, expenseAccountId: incomeAcc })).status, 404);   // must be an expense account
   assert.equal((await Bu.post('/api/finance/expenses', { ...body, cashbookId: 99999 })).status, 404);
   const req = await Bu.post('/api/finance/expenses', body); assert.equal(req.status, 201);
+  const replayedExpense = await Bu.post('/api/finance/expenses', body);
+  assert.equal(replayedExpense.status, 200); assert.equal(replayedExpense.json.id, req.json.id); assert.equal(replayedExpense.json.duplicate, true);
   const id = req.json.id;
   assert.equal((await Bu.get('/api/finance/expenses')).json.pendingCount, 1);
   assert.equal((await Bu.post(`/api/finance/expenses/${id}/approve`)).status, 403);                           // bursar lacks finance.approve
