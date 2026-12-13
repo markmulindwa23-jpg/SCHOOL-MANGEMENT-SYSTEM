@@ -36,7 +36,7 @@ function makeOperationId() {
   return 'op_' + (crypto.randomUUID ? crypto.randomUUID().replace(/-/g,'') : Date.now().toString(36)+Math.random().toString(36).slice(2));
 }
 async function queueOfflineWrite(method,path,body) {
-  if (!state.me || state.me.type !== 'school' || !['POST'].includes(method) || !['/finance/receipts','/finance/expenses'].includes(path)) return null;
+  if (!state.me || state.me.type !== 'school' || !['POST'].includes(method) || !['/finance/receipts','/finance/expenses','/finance/charges'].includes(path)) return null;
   const operationId = body?._operationId || makeOperationId();
   const payload = { ...(body || {}), _operationId: operationId };
   const key = OFFLINE_QUEUE_PREFIX + offlinePartition + ':' + operationId;
@@ -126,7 +126,7 @@ async function api(method, path, body) {
   // Authentication identity must always be verified by the server. Never
   // serve /auth/me from the short-lived UI cache or persist it in IndexedDB.
   const cacheableGet = method === 'GET' && !path.startsWith('/auth/');
-  const idempotentWrite = method === 'POST' && ['/finance/receipts','/finance/expenses'].includes(path);
+  const idempotentWrite = method === 'POST' && ['/finance/receipts','/finance/expenses','/finance/charges'].includes(path);
   if (idempotentWrite) body = { ...(body || {}), _operationId: body?._operationId || makeOperationId() };
   if (cacheableGet && navigator.onLine) {
     try { const recent = await offlineGet(offlineKey(path), 5000); if (recent !== null) return recent; } catch (_) {}
