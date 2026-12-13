@@ -328,7 +328,7 @@ function menuPanelHtml() {
   const p = getPrefs(), cur = effMode();
   const opt = (g, v, label, ic, on) => `<button type="button" class="opt" data-pref="${g}" data-val="${v}" aria-pressed="${on}">${ic ? icon(ic) : ''}<span>${label}</span></button>`;
   const me = state.me || {}, role = me.type === 'platform' ? 'Platform owner' : me.role || '';
-  return `<div class="mp-head">${photoMarkup(me.photo_data, me.name, 'avatar')}<div><b>${esc(me.name || '')}</b><small>${esc(role)}</small></div></div>
+  return `<div class="mp-head">${photoMarkup(me.photoData || me.photo_data, me.name, 'avatar')}<div><b>${esc(me.name || '')}</b><small>${esc(role)}</small></div></div>
     <h4>Appearance</h4><div class="opts four">${[['light', 'Light', 'sun'], ['dark', 'Dark', 'moon'], ['auto', 'Device', 'auto']].map(([v,l,ic]) => opt('mode',v,l,ic,cur===v)).join('')}</div>
     <h4>Colour themes</h4><div class="menu-presets">${PRESETS.map((x) => `<button type="button" class="menu-preset" data-pref="preset" data-val="${x.id}" aria-pressed="${p.preset === x.id}"><span class="menu-preset-swatches"><i style="background:${x.t.sidebar}"></i><i style="background:${x.t.primary}"></i><i style="background:${x.t.accent}"></i></span><span>${esc(x.label)}</span></button>`).join('')}</div>
     <p class="muted mp-note">Your appearance preference is saved on this device. School branding and sign-in settings are managed separately.</p>
@@ -913,7 +913,7 @@ function admitDialog(classes) {
       e.preventDefault(); const d = formData(e.target);
       try {
         const r = await api('POST', '/school/students', { firstName: d.firstName, lastName: d.lastName, gender: d.gender || undefined, dateOfBirth: d.dateOfBirth || undefined, classId: d.classId || undefined, admissionNo: d.admissionNo || undefined });
-        const photo = $('#ad-photo', el)?.files?.[0]; if (photo) await uploadPhoto(photo, '/school/students/' + r.id + '/photo');
+        const photo = $('#ad-photo', el)?.files?.[0]; if (photo) { try { await uploadPhoto(photo, '/school/students/' + r.id + '/photo'); } catch (photoErr) { toast('Student admitted, but the photo could not be saved: ' + photoErr.message, true); } }
         if (d.parentName) await api('POST', `/school/students/${r.id}/parents`, { fullName: d.parentName, phone: d.parentPhone || undefined, relationship: d.relationship || undefined, isPrimary: true });
         close(); toast(`Admitted with number ${r.admissionNo}`); location.hash = '#/students/' + r.id;
       } catch (err) { $('#aderr', el).textContent = err.message; }
