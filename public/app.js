@@ -19,9 +19,46 @@ const methodName = { cash: 'Cash', bank: 'Bank', mtn_momo: 'MTN MoMo', airtel_mo
 const OFFLINE_DB = 'school-management-offline-v1';
 const OFFLINE_STORE = 'responses';
 let offlinePartition = 'public';
-function openOfflineDb() { return new Promise((resolve,reject)=>{ if(!('indexedDB' in window)) return reject(new Error('Local storage unavailable')); const req=indexedDB.open(OFFLINE_DB,1); req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(OFFLINE_STORE))req.result.createObjectStore(OFFLINE_STORE,{keyPath:'key'});}; req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error); }); }
-async function offlineGet(key) { const db=await openOfflineDb(); return new Promise((resolve,reject)=>{const q=db.transaction(OFFLINE_STORE,'readonly').objectStore(OFFLINE_STORE).get(key);q.onsuccess=()=>{db.close();const row=q.result;resolve(row&&Date.now()-row.savedAt<7*86400000?row.value:null);};q.onerror=()=>{db.close();reject(q.error);};}); }
-async function offlinePut(key,value) { const db=await openOfflineDb();return new Promise((resolve,reject)=>{const tx=db.transaction(OFFLINE_STORE,'readwrite');tx.objectStore(OFFLINE_STORE).put({key,value,savedAt:Date.now()});tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error);};}); }
+let offlineDbPromise = null;
+function openOfflineDb() {
+  if (offlineDbPromise) return offlineDbPromise;
+  offlineDbPromise = new Promise((resolve,reject)=>{
+    if(!('indexedDB' in window)) return reject(new Error('Local storage unavailable'));
+    const req=indexedDB.open(OFFLINE_DB,1);
+    req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(OFFLINE_STORE))req.result.createObjectStore(OFFLINE_STORE,{keyPath:'key'});};
+    req.onsuccess=()=>{const db=req.result;db.onversionchange=()=>{db.close();offlineDbPromise=null;};resolve(db);};
+    req.onerror=()=>{offlineDbPromise=null;reject(req.error);};
+  });
+  return offlineDbPromise;
+}
+async function offlineGet(key,maxAge=7*86400000) {
+  const db=await openOfflineDb();
+  return new Promise((resolve,reject)=>{
+    const q=db.transaction(OFFLINE_STORE,'readonly').objectStore(OFFLINE_STORE).get(key);
+    q.onsuccess=()=>{const row=q.result;resolve(row&&Date.now()-row.savedAt<maxAge?row.value:null);};
+    q.onerror=()=>reject(q.error);
+  });
+}
+async function offlinePut(key,value) {
+  const db=await openOfflineDb();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(OFFLINE_STORE,'readwrite');
+    tx.objectStore(OFFLINE_STORE).put({key,value,savedAt:Date.now()});
+    tx.oncomplete=()=>resolve();
+    tx.onerror=()=>reject(tx.error);
+  });
+}
+async function offlineInvalidatePartition() {
+  try {
+    const db=await openOfflineDb();
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(OFFLINE_STORE,'readwrite');
+      const store=tx.objectStore(OFFLINE_STORE), req=store.openCursor();
+      req.onsuccess=()=>{const cursor=req.result;if(!cursor)return;if(String(cursor.key).startsWith('p:'+offlinePartition+':'))cursor.delete();cursor.continue();};
+      tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+    });
+  } catch (_) {}
+}
 async function offlineClear() { try{const db=await openOfflineDb();await new Promise((resolve,reject)=>{const tx=db.transaction(OFFLINE_STORE,'readwrite');tx.objectStore(OFFLINE_STORE).clear();tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();}catch(_){} }
 function offlineKey(path){return 'p:'+offlinePartition+':'+path;}
 async function cachedOfflineResponse(path){try{return await offlineGet(offlineKey(path));}catch(_){return null;}}
@@ -34,6 +71,11 @@ function setApiBusy(delta) {
   if (app) app.setAttribute('aria-busy', pendingApiRequests > 0 ? 'true' : 'false');
 }
 async function api(method, path, body) {
+  // Reuse very recent GET results for instant repeat navigation. Any successful
+  // write invalidates this user's response cache so the next view is current.
+  if (method === 'GET' && navigator.onLine) {
+    try { const recent = await offlineGet(offlineKey(path), 5000); if (recent !== null) return recent; } catch (_) {}
+  }
   setApiBusy(1);
   try {
     let res;
@@ -42,7 +84,8 @@ async function api(method, path, body) {
     let data=null;try{data=await res.json();}catch(e){}
     if(res.status===401&&state.me&&!path.includes('/login')){state.me=null;state.csrf=null;location.hash='#/login';}
     if(!res.ok)throw Object.assign(new Error((data&&data.error)||'Request failed'),{status:res.status});
-    if(method==='GET')await saveOfflineResponse(path,data);
+    if(method==='GET') saveOfflineResponse(path,data).catch(()=>{});
+    else await offlineInvalidatePartition();
     return data;
   } finally {
     setApiBusy(-1);
