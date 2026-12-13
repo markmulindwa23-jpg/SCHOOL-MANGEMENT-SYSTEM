@@ -1,4 +1,4 @@
-const CACHE_NAME='scholarlink-shell-v11';
+const CACHE_NAME='scholarlink-shell-v12';
 const APP_SHELL=['/','/index.html','/styles.css','/app.js','/favicon.svg','/manifest.webmanifest','/assets/scholarlink-logo.svg','/assets/scholarlink-banner.svg','/icons/icon-192.svg','/icons/icon-512.svg'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE_NAME).then(c=>c.addAll(APP_SHELL)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('scholarlink-shell-')&&k!==CACHE_NAME).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
