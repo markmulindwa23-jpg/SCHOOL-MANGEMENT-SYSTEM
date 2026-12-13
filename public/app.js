@@ -496,7 +496,16 @@ function onUiClick(e) {
 function initUi() {
   document.addEventListener('click', onUiClick);
   document.addEventListener('submit', async (e) => {
-    if (e.target?.id === 'help-search') { e.preventDefault(); answerHelp(formData(e.target).question); return; }
+    if (e.target?.id === 'help-search') {
+      e.preventDefault(); const question=formData(e.target).question, answer=$('#help-answer');
+      if (state.me?.type !== 'school') { answerHelp(question); return; }
+      if (answer) answer.textContent='Thinking through that…';
+      const submit=e.target.querySelector('button[type="submit"]'); if(submit)submit.disabled=true;
+      try { const result=await api('POST','/school/support/assistant',{message:question}); if(answer)answer.textContent=result.answer; }
+      catch(ex) { answerHelp(question); if(answer && ex.status!==503) answer.textContent += ' (The AI assistant is unavailable right now; this is the built-in guide.)'; }
+      finally { if(submit&&submit.isConnected)submit.disabled=false; }
+      return;
+    }
     if (e.target?.id === 'help-ticket-form') {
       e.preventDefault(); const form=e.target, err=$('#help-ticket-error');
       const submit=form.querySelector('button[type="submit"]'); if(submit)submit.disabled=true;
