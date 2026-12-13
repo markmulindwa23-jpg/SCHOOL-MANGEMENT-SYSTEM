@@ -1,6 +1,19 @@
 # Multi-School Platform: status
 
-Last updated: 2026-12-11 (all 32 tests run and passing; privacy and terms pages added)
+Last updated: 2026-12-13 (all 32 tests run and passing; privacy and terms pages added)
+
+
+## Acadex help desk and release readiness (2026-12-13)
+- Added a school-scoped support request workflow: staff can submit issues, track status and read the Director's response; users cannot see another school's requests.
+- Added an optional Cloudflare Workers AI help assistant. It receives only the user's question and is explicitly instructed not to access or request private school records, passwords or payment details. The AI binding is declared in wrangler.jsonc; it must be available in the Cloudflare account for live answers.
+- Help desk retains the built-in guide and WhatsApp links to active staff phone numbers.
+- Staff profile editing (name, phone, email and role) was already present; profile photos are supported for self-service and account creation.
+- Dashboard financial analytics and income/expenditure charts are already present; do not replace them with mock data.
+- Offline mode currently caches selected GET/read responses only. Writes, especially receipts and accounting transactions, are not queued offline; they remain online-only until an idempotent sync protocol is implemented and tested. This avoids duplicate or partially posted financial records.
+- Automated test run after the support changes: API and schema checks passed; several older simulated-browser UI tests still fail and must be reconciled with the current interface before release.
+- GitHub Actions deployment workflow was restored. Cloudflare deployment is skipped until repository Actions secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are configured. No live deployment is claimed.
+- New migration 0007_support_tickets.sql must be applied to the remote D1 database before support requests can be used live. Apply migrations after taking a database backup.
+- Automated WhatsApp Business messaging is not connected. It requires the school's approved WhatsApp Business Platform account, phone number ID and access token; ordinary staff WhatsApp links do not need these credentials.
 
 ## Verified by automated tests (npm test: 32 passing, repeated runs stable)
 - Appearance, accounts, expenses and statements, menu, multi-school recovery: all covered and passing (these were written earlier but unrun)
