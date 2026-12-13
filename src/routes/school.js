@@ -13,6 +13,17 @@ const sid = (c) => c.get('auth').schoolId;
 const str = (v, max = 200) => (typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : null);
 const photoData = (v) => (typeof v === 'string' && v.length <= 160000 && /^data:image[/](jpeg|webp|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(v) ? v : null);
 
+// A small, school-scoped directory for people who can help. Only active staff contacts are exposed.
+school.get('/support/contacts', async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT u.id,u.full_name,u.phone,r.code AS role
+     FROM users u JOIN roles r ON r.id=u.role_id
+     WHERE u.school_id=? AND u.status='active' AND r.code NOT IN ('parent','student')
+     ORDER BY CASE r.code WHEN 'director' THEN 0 WHEN 'headteacher' THEN 1 WHEN 'deputy_headteacher' THEN 2 WHEN 'bursar' THEN 3 ELSE 4 END, u.full_name
+     LIMIT 60`).bind(sid(c)).all();
+  return c.json({ contacts: results });
+});
+
 school.get('/profile', async (c) => {
   const s = await c.env.DB.prepare('SELECT school_code,name,status,email,phone,address,district,currency,primary_color,secondary_color FROM schools WHERE id=?').bind(sid(c)).first();
   return c.json({ school: s });
@@ -100,10 +111,11 @@ school.post('/users', need('users.manage'), async (c) => {
   return c.json({ id: r.meta.last_row_id }, 201);
 });
 // Update an account portrait with the same role hierarchy used for account management.
-school.put('/users/:id/photo', need('users.manage'), async (c) => {
+school.put('/users/:id/photo', async (c) => {
   const a = c.get('auth'), id = Number(c.req.param('id')), b = await c.req.json().catch(() => ({}));
   const target = await c.env.DB.prepare('SELECT r.code role FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND u.school_id=?').bind(id, sid(c)).first();
   if (!target) return c.json({ error: 'User not found' }, 404);
+  if (id !== a.id && !a.perms?.includes('users.manage')) return c.json({ error: 'You can only update your own profile photo' }, 403);
   if (id !== a.id && a.role !== 'director' && ROLE_RANK[target.role] >= ROLE_RANK[a.role]) return c.json({ error: 'Forbidden' }, 403);
   if (b.photoData !== null && !photoData(b.photoData)) return c.json({ error: 'Choose a valid JPG, PNG or WebP photo under 120 KB after compression' }, 400);
   await c.env.DB.prepare('UPDATE users SET photo_data=? WHERE id=? AND school_id=?').bind(b.photoData || null, id, sid(c)).run();
