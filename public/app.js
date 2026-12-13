@@ -404,7 +404,11 @@ function menuPanelHtml() {
     <div class="dock-options" role="group" aria-label="Navigation position">
       ${[['left','Left'],['right','Right']].map(([v,l]) => opt('pos',v,l,v==='left'?'pleft':'pright',p.pos===v)).join('')}
     </div>
+    <div class="dock-options" role="group" aria-label="Navigation alignment">
+      ${[['start','Top'],['middle','Middle'],['end','Bottom']].map(([v,l]) => opt('align',v,l,'',p.align===v)).join('')}
+    </div>
     <label class="pref-check"><input type="checkbox" data-pref="labels" ${p.labels?'checked':''}> Show navigation labels</label>
+    <label class="pref-check"><input type="checkbox" data-pref="pinned" ${p.pinned?'checked':''}> Keep navigation expanded</label>
     <button type="button" class="btn alt pin-menu-action" id="pin-toggle" aria-pressed="${p.pinned}">${icon('pin')}<span class="lbl">${p.pinned?'Pinned open':'Pin menu open'}</span></button>
     <h4>Colour themes</h4><div class="menu-presets">${PRESETS.map((x) => `<button type="button" class="menu-preset" data-pref="preset" data-val="${x.id}" aria-pressed="${p.preset === x.id}"><span class="menu-preset-swatches"><i style="background:${x.t.sidebar}"></i><i style="background:${x.t.primary}"></i><i style="background:${x.t.accent}"></i></span><span>${esc(x.label)}</span></button>`).join('')}</div>
     <p class="muted mp-note">Your navigation and appearance preferences are saved on this device. School branding and sign-in settings are managed separately.</p>
@@ -749,7 +753,7 @@ function loginPage() {
       const r = await api('POST', '/auth/login', d);
       try { localStorage.setItem('sms.code', String(d.schoolCode).trim().toUpperCase()); if (remember) localStorage.setItem('sms.user', String(d.username).trim()); else localStorage.removeItem('sms.user'); } catch (err) { /* storage unavailable */ }
       state.csrf = r.csrfToken;
-      await boot();
+      await boot(++bootGeneration);
       if (!state.me) { const failure = state.sessionCheckError; throw new Error('Your password was accepted, but the server did not confirm the sign-in session' + (failure?.status ? ' (HTTP ' + failure.status + ')' : '') + (failure?.message ? ': ' + failure.message : '. Please try again.')); }
       location.hash = '#/';
       if (r.mustChangePassword) { await render(); changePasswordDialog(true); }
@@ -763,7 +767,7 @@ function platformLoginPage() {
       <button class="btn wide" type="submit">Login</button><p class="err" id="err" role="alert"></p></form>`, '<div class="links"><a href="#/login">Back to school sign in</a></div>');
   $('#plogin').addEventListener('submit', async (e) => {
     e.preventDefault();
-    try { const r = await api('POST', '/auth/platform/login', formData(e.target)); state.csrf = r.csrfToken; await boot(); if (!state.me) throw new Error('Your password was accepted, but the sign-in session could not be confirmed. Please refresh and try again.'); location.hash = '#/'; }
+    try { const r = await api('POST', '/auth/platform/login', formData(e.target)); state.csrf = r.csrfToken; await boot(++bootGeneration); if (!state.me) throw new Error('Your password was accepted, but the sign-in session could not be confirmed. Please refresh and try again.'); location.hash = '#/'; }
     catch (err) { $('#err').textContent = err.message; }
   });
 }
@@ -1692,6 +1696,7 @@ const platformRoutes = { '/': platformOverview, '/calculator': calculatorPage, '
 
 // Page loads run one at a time, so a slow earlier page can never land on top of a newer one.
 let rendering = false, renderAgain = false;
+let bootGeneration = 0;
 async function render() {
   document.body.classList.add('route-loading');
   if (rendering) { renderAgain = true; return; }
@@ -1750,19 +1755,23 @@ async function renderNow() {
     if ($('#main')) $('#main').insertAdjacentHTML('afterbegin', `<div class="notice" role="alert">${esc(e.message)}</div>`); else toast(e.message, true);
   }
 }
-async function boot() {
+async function boot(generation = bootGeneration) {
   // Load branding independently: an optional profile/theme failure must never erase
   // a valid authenticated session or send a successfully signed-in user back to login.
   const publicThemeReady = loadPublicTheme();
   let me = null;
   try {
-    me=await api('GET','/auth/me'); offlinePartition=me.type+':'+(me.schoolId||'platform')+':'+me.id;
+    me=await api('GET','/auth/me');
+    if (generation !== bootGeneration) return false;
+    offlinePartition=me.type+':'+(me.schoolId||'platform')+':'+me.id;
     await offlinePut('last-session',{me,partition:offlinePartition,savedAt:Date.now()}).catch(()=>{});
   } catch(e) {
+    if (generation !== bootGeneration) return false;
     if(!navigator.onLine){try{const saved=await offlineGet('last-session');if(saved&&saved.me&&saved.partition){me=saved.me;offlinePartition=saved.partition;document.body.classList.add('offline-mode');}}catch(_){}}
     if(!me){state.me=null;state.csrf=null;state.sessionCheckError={status:e.status||0,message:e.message||'No response from session check'};if(e.status!==401)console.error('Could not confirm the current session',e);}
   }
   await publicThemeReady;
+  if (generation !== bootGeneration) return false;
   if (!me) return false;
   if (!navigator.onLine) document.body.classList.add('offline-mode');
 
