@@ -2757,3 +2757,20 @@ body.api-loading .route-progress {
   .help-whatsapp { margin-left:48px; }
   .new-user-photo { align-items:flex-start; }
 }
+
+
+/* Support request tracking */
+.help-ticket-form { display:grid; gap:10px; margin:12px 0 16px; }
+.help-ticket-form label { display:grid; gap:5px; color:var(--ink); font-size:.84rem; font-weight:650; }
+.help-ticket-form input,.help-ticket-form textarea,.help-ticket-form select,.help-ticket-actions input,.help-ticket-actions select { width:100%; min-width:0; border:1px solid var(--line); border-radius:11px; padding:10px 11px; background:var(--panel); color:var(--ink); font:inherit; font-weight:400; }
+.help-ticket-form textarea { resize:vertical; }
+.help-tickets { display:grid; gap:9px; margin-top:12px; }
+.help-ticket { min-width:0; padding:12px; border:1px solid var(--line); border-radius:14px; background:var(--panel); }
+.help-ticket-top { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
+.help-ticket-top b { min-width:0; color:var(--ink); font-size:.87rem; overflow-wrap:anywhere; }
+.help-ticket > small { display:block; margin-top:5px; color:var(--muted); text-transform:capitalize; font-size:.75rem; }
+.help-ticket > p { margin:8px 0 0; color:var(--ink); font-size:.84rem; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+.help-ticket-response { margin-top:10px; padding:10px; border-radius:11px; background:var(--soft); color:var(--ink); }
+.help-ticket-response b { font-size:.8rem; }
+.help-ticket-response p { margin:5px 0 0; font-size:.82rem; line-height:1.5; white-space:pre-wrap; }
+.help-ticket-actions { display:grid; grid-template-columns:1fr; gap:7px; margin-top:10px; }
