@@ -328,7 +328,7 @@ function menuPanelHtml() {
     <h4>Appearance</h4><div class="opts four">${[['light', 'Light', 'sun'], ['dark', 'Dark', 'moon'], ['auto', 'Device', 'auto']].map(([v,l,ic]) => opt('mode',v,l,ic,cur===v)).join('')}</div>
     <h4>Colour themes</h4><div class="menu-presets">${PRESETS.map((x) => `<button type="button" class="menu-preset" data-pref="preset" data-val="${x.id}" aria-pressed="${p.preset === x.id}"><span class="menu-preset-swatches"><i style="background:${x.t.sidebar}"></i><i style="background:${x.t.primary}"></i><i style="background:${x.t.accent}"></i></span><span>${esc(x.label)}</span></button>`).join('')}</div>
     <p class="muted mp-note">Your appearance preference is saved on this device. School branding and sign-in settings are managed separately.</p>
-    <button class="btn alt" id="logout" type="button">Sign out</button>`;
+    <button class="btn alt" id="menu-logout" type="button">Sign out</button>`;
 }
 function fillMenuPanel() { const el = document.querySelector('#menu-panel'); if (el) el.innerHTML = menuPanelHtml(); }
 async function openNotifications() {
@@ -597,7 +597,7 @@ function shell(inner) {
   requestAnimationFrame(() => placeNavIndicator(false));
 }
 async function doLogout(){try{await api('POST','/auth/logout');}catch(e){}await offlineClear();state.me=null;state.csrf=null;state.school=null;offlinePartition='public';document.body.classList.remove('offline-mode');location.hash='#/login';render();}
-document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#logout')) doLogout(); });
+document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#logout, #menu-logout')) doLogout(); });
 const currentPath = () => (location.hash.replace(/^#/, '') || '/').split('?')[0];
 const query = () => new URLSearchParams((location.hash.split('?')[1]) || '');
 const pageHead = (title, sub, actions = '') => `<div class="head"><div><h1>${esc(title)}</h1>${sub ? `<p>${esc(sub)}</p>` : ''}</div><div class="actions">${actions}</div></div>`;
