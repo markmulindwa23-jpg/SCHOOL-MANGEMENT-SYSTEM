@@ -2774,3 +2774,26 @@ body.api-loading .route-progress {
 .help-ticket-response b { font-size:.8rem; }
 .help-ticket-response p { margin:5px 0 0; font-size:.82rem; line-height:1.5; white-space:pre-wrap; }
 .help-ticket-actions { display:grid; grid-template-columns:1fr; gap:7px; margin-top:10px; }
+
+
+/* Compact, reserved navigation dock: workspace never sits underneath it. */
+@media (min-width:861px) {
+  .shell.reference-shell { display:grid !important; grid-template-columns:var(--sms-nav-width,76px) minmax(0,1fr) !important; column-gap:22px !important; padding:18px 22px !important; }
+  .shell.reference-shell[data-pos="right"] { grid-template-columns:minmax(0,1fr) var(--sms-nav-width,76px) !important; }
+  .shell.reference-shell > .reference-side { position:sticky !important; top:18px !important; align-self:start !important; width:var(--sms-nav-width,76px) !important; max-height:calc(100vh - 36px) !important; overflow:auto !important; border-radius:18px !important; }
+  .shell.reference-shell[data-labels="1"] > .reference-side { width:220px !important; }
+  .shell.reference-shell[data-pos="right"] > .reference-side { grid-column:2 !important; }
+  .shell.reference-shell[data-pos="right"] > main { grid-column:1 !important; }
+  .shell.reference-shell[data-pos="left"] > .reference-side { grid-column:1 !important; }
+  .shell.reference-shell[data-pos="left"] > main { grid-column:2 !important; }
+  .shell.reference-shell[data-labels="0"] .reference-side .lbl { display:none !important; }
+  .shell.reference-shell[data-labels="0"] .reference-side nav a { justify-content:center !important; padding-inline:0 !important; }
+}
+.side-grip { display:block; width:100%; border:0; background:transparent; color:var(--muted); cursor:grab; padding:5px; text-align:center; touch-action:none; }
+.dock-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.pref-check { display:flex; align-items:center; gap:9px; margin:12px 0; color:var(--ink); }
+.pin-menu-action { display:flex; align-items:center; gap:8px; width:100%; justify-content:center; }
+@media (max-width:860px) {
+ .shell.reference-shell .side-grip { display:none; }
+ .shell.reference-shell .reference-side { order:2; }
+}
