@@ -24,6 +24,50 @@ school.get('/support/contacts', async (c) => {
   return c.json({ contacts: results });
 });
 
+// Support requests are visible only within the signed-in user's school.
+school.get('/support/tickets', async (c) => {
+  const a = c.get('auth');
+  const where = a.perms.includes('school.manage') ? 't.school_id=?' : 't.school_id=? AND t.created_by=?';
+  const args = a.perms.includes('school.manage') ? [sid(c)] : [sid(c), a.id];
+  const { results } = await c.env.DB.prepare(
+    `SELECT t.id,t.category,t.subject,t.message,t.status,t.staff_response,t.created_at,t.updated_at,
+       u.full_name AS created_by_name, r.code AS created_by_role,
+       responder.full_name AS responded_by_name
+     FROM support_tickets t
+     JOIN users u ON u.id=t.created_by AND u.school_id=t.school_id
+     LEFT JOIN roles r ON r.id=u.role_id
+     LEFT JOIN users responder ON responder.id=t.responded_by AND responder.school_id=t.school_id
+     WHERE ${where} ORDER BY CASE t.status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END, t.created_at DESC
+     LIMIT 100`).bind(...args).all();
+  return c.json({ tickets: results });
+});
+school.post('/support/tickets', async (c) => {
+  const a = c.get('auth'), b = await c.req.json().catch(() => ({}));
+  const category = ['account','finance','students','academics','technical','other'].includes(b.category) ? b.category : 'other';
+  const subject = str(b.subject, 120), message = str(b.message, 3000);
+  if (!subject || subject.length < 4) return c.json({ error: 'Please enter a short subject (at least 4 characters)' }, 400);
+  if (!message || message.length < 10) return c.json({ error: 'Please describe the problem in at least 10 characters' }, 400);
+  const recent = await c.env.DB.prepare("SELECT COUNT(*) n FROM support_tickets WHERE school_id=? AND created_by=? AND created_at >= datetime('now','-1 hour')").bind(sid(c), a.id).first();
+  if (recent.n >= 10) return c.json({ error: 'You have submitted several requests recently. Please wait before sending another.' }, 429);
+  const r = await c.env.DB.prepare('INSERT INTO support_tickets (school_id,created_by,category,subject,message) VALUES (?,?,?,?,?)')
+    .bind(sid(c), a.id, category, subject, message).run();
+  await audit(c.env.DB, { schoolId: sid(c), actorType: 'user', actorId: a.id, action: 'support.ticket.create', entity: 'support_ticket', entityId: r.meta.last_row_id, detail: { category, subject }, ip: ip(c) });
+  return c.json({ id: r.meta.last_row_id, status: 'open' }, 201);
+});
+school.patch('/support/tickets/:id', need('school.manage'), async (c) => {
+  const a = c.get('auth'), id = Number(c.req.param('id')), b = await c.req.json().catch(() => ({}));
+  const status = ['open','in_progress','resolved','closed'].includes(b.status) ? b.status : null;
+  const response = b.response == null ? null : str(b.response, 2000);
+  if (!status) return c.json({ error: 'Choose a valid support request status' }, 400);
+  if (b.response != null && !response) return c.json({ error: 'Response cannot be empty' }, 400);
+  const ticket = await c.env.DB.prepare('SELECT id FROM support_tickets WHERE id=? AND school_id=?').bind(id, sid(c)).first();
+  if (!ticket) return c.json({ error: 'Support request not found' }, 404);
+  await c.env.DB.prepare("UPDATE support_tickets SET status=?,staff_response=COALESCE(?,staff_response),responded_by=?,updated_at=datetime('now') WHERE id=? AND school_id=?")
+    .bind(status, response, a.id, id, sid(c)).run();
+  await audit(c.env.DB, { schoolId: sid(c), actorType: 'user', actorId: a.id, action: 'support.ticket.update', entity: 'support_ticket', entityId: id, detail: { status, responseAdded: !!response }, ip: ip(c) });
+  return c.json({ ok: true });
+});
+
 school.get('/profile', async (c) => {
   const s = await c.env.DB.prepare('SELECT school_code,name,status,email,phone,address,district,currency,primary_color,secondary_color FROM schools WHERE id=?').bind(sid(c)).first();
   return c.json({ school: s });
