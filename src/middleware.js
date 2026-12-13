@@ -6,7 +6,7 @@ export function getCookie(c, name) {
   return m ? decodeURIComponent(m.slice(name.length + 1)) : null;
 }
 export function sessionCookie(token, maxAgeSec) {
-  return `sid=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAgeSec}`;
+  return `sid=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSec}`;
 }
 
 export const securityHeaders = async (c, next) => {
