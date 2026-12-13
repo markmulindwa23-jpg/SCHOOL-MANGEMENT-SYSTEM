@@ -324,7 +324,7 @@ function menuPanelHtml() {
   const p = getPrefs(), cur = effMode();
   const opt = (g, v, label, ic, on) => `<button type="button" class="opt" data-pref="${g}" data-val="${v}" aria-pressed="${on}">${ic ? icon(ic) : ''}<span>${label}</span></button>`;
   const me = state.me || {}, role = me.type === 'platform' ? 'Platform owner' : me.role || '';
-  return `<div class="mp-head profile-card-head">${photoMarkup(me.photoData || me.photo_data, me.name, 'avatar profile-menu-avatar')}<div class="profile-menu-info"><b>${esc(me.name || '')}</b><small>${esc(role)}</small><button type="button" class="profile-photo-action" id="profile-photo-change">Update profile photo</button></div></div>
+  return `<div class="mp-head profile-card-head">${photoMarkup(me.photoData || me.photo_data, me.name, 'avatar profile-menu-avatar')}<div class="profile-menu-info"><b>${esc(me.name || '')}</b><small>${esc(role)}</small>${me.type === 'school' ? '<button type="button" class="profile-photo-action" id="profile-photo-change">Update profile photo</button>' : ''}</div></div>
     <h4>Appearance</h4><div class="opts four">${[['light', 'Light', 'sun'], ['dark', 'Dark', 'moon'], ['auto', 'Device', 'auto']].map(([v,l,ic]) => opt('mode',v,l,ic,cur===v)).join('')}</div>
     <h4>Colour themes</h4><div class="menu-presets">${PRESETS.map((x) => `<button type="button" class="menu-preset" data-pref="preset" data-val="${x.id}" aria-pressed="${p.preset === x.id}"><span class="menu-preset-swatches"><i style="background:${x.t.sidebar}"></i><i style="background:${x.t.primary}"></i><i style="background:${x.t.accent}"></i></span><span>${esc(x.label)}</span></button>`).join('')}</div>
     <p class="muted mp-note">Your appearance preference is saved on this device. School branding and sign-in settings are managed separately.</p>
@@ -367,6 +367,7 @@ async function openHelp() {
     <div class="help-answer" id="help-answer">Hello ${esc((state.me?.name || '').split(' ')[0] || 'there')}. What would you like help with today?</div>
     <section class="help-contact-section"><h3>Talk to a person</h3><p class="muted">Choose a staff member. WhatsApp opens on your device when a phone number is available.</p><div id="help-contacts" class="help-contacts"><p class="muted">Loading your school support contacts…</p></div></section>`;
   try {
+    if (state.me?.type !== 'school') { const host=$('#help-contacts'); if(host)host.innerHTML='<p class="muted">School support contacts appear inside a school workspace.</p>'; return; }
     const { contacts = [] } = await api('GET', '/school/support/contacts');
     const host = $('#help-contacts'); if (!host || !panel.isConnected) return;
     host.innerHTML = contacts.length ? contacts.map(c => {
