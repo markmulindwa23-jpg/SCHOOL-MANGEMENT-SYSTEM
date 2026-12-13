@@ -512,7 +512,7 @@ function navHtml(items, cur) {
   const flush = () => {
     if (!grp) return;
     if (grp.links.length <= 1) out += grp.links.join('');
-    else { const open = !closed.includes(grp.h); out += `<div class="grp${open ? '' : ' closed'}${grp.active ? ' active' : ''}" data-g="${esc(grp.h)}"><button type="button" class="gh" data-grp="${esc(grp.h)}" aria-expanded="${open}"><span class="lbl">${esc(grp.h)}</span>${icon('chev')}</button><div class="gi"><div>${grp.links.join('')}</div></div></div>`; }
+    else { const open = grp.active || !closed.includes(grp.h); out += `<div class="grp${open ? '' : ' closed'}${grp.active ? ' active' : ''}" data-g="${esc(grp.h)}"><button type="button" class="gh" data-grp="${esc(grp.h)}" aria-expanded="${open}"><span class="lbl">${esc(grp.h)}</span>${icon('chev')}</button><div class="gi"><div>${grp.links.join('')}</div></div></div>`; }
     grp = null;
   };
   for (const i of items) {
@@ -707,7 +707,7 @@ function shell(inner) {
       <nav id="top-main-nav" aria-label="Main navigation">${links}</nav>
       <div class="reference-side-foot"><span class="reference-foot-icon">${icon('school')}</span><b>${esc(platform ? 'Platform workspace' : (state.school?.name || 'School workspace'))}</b><small>School management system</small></div>
     </aside>
-    <main id="main" tabindex="-1">${inner}<p class="legal-foot"><a href="#/privacy">Privacy policy</a><a href="#/terms">Terms and conditions</a></p></main>
+    <div class="tabbar-wrap">${tabBarHtml(items, cur)}</div><main id="main" tabindex="-1">${inner}<p class="legal-foot"><a href="#/privacy">Privacy policy</a><a href="#/terms">Terms and conditions</a></p></main>
     <div class="menu-panel" id="menu-panel" role="dialog" aria-label="Account and appearance settings" hidden></div>
     <section class="tool-panel" id="notice-panel" role="dialog" aria-label="Notifications" hidden></section>
     <section class="tool-panel help-panel" id="help-panel" role="dialog" aria-label="Help centre" hidden></section>
