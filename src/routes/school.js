@@ -11,6 +11,7 @@ school.use('*', authenticate, requireSchool);
 // never from the request body, query string or URL.
 const sid = (c) => c.get('auth').schoolId;
 const str = (v, max = 200) => (typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : null);
+const photoData = (v) => (typeof v === 'string' && v.length <= 160000 && /^data:image[/](jpeg|webp|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(v) ? v : null);
 
 school.get('/profile', async (c) => {
   const s = await c.env.DB.prepare('SELECT school_code,name,status,email,phone,address,district,currency,primary_color,secondary_color FROM schools WHERE id=?').bind(sid(c)).first();
@@ -52,7 +53,7 @@ const ROLE_RANK = { director: 100, headteacher: 80, deputy: 70, bursar: 50, secr
 
 school.get('/users', need('users.manage'), async (c) => {
   const { results } = await c.env.DB.prepare(
-    'SELECT u.id,u.username,u.full_name,u.email,u.phone,u.status,u.must_change_password,u.created_at,r.code AS role FROM users u JOIN roles r ON r.id=u.role_id WHERE u.school_id=? ORDER BY u.id').bind(sid(c)).all();
+    'SELECT u.id,u.username,u.full_name,u.email,u.phone,u.photo_data,u.status,u.must_change_password,u.created_at,r.code AS role FROM users u JOIN roles r ON r.id=u.role_id WHERE u.school_id=? ORDER BY u.id').bind(sid(c)).all();
   return c.json({ users: results });
 });
 // Parent records the Director can attach a new parent login to.
@@ -98,6 +99,18 @@ school.post('/users', need('users.manage'), async (c) => {
   await audit(c.env.DB, { schoolId: sid(c), actorType: 'user', actorId: a.id, action: 'user.create', entity: 'user', entityId: r.meta.last_row_id, detail: { role: role.code, parentId: parentRow?.id }, ip: ip(c) });
   return c.json({ id: r.meta.last_row_id }, 201);
 });
+// Update an account portrait with the same role hierarchy used for account management.
+school.put('/users/:id/photo', need('users.manage'), async (c) => {
+  const a = c.get('auth'), id = Number(c.req.param('id')), b = await c.req.json().catch(() => ({}));
+  const target = await c.env.DB.prepare('SELECT r.code role FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND u.school_id=?').bind(id, sid(c)).first();
+  if (!target) return c.json({ error: 'User not found' }, 404);
+  if (id !== a.id && a.role !== 'director' && ROLE_RANK[target.role] >= ROLE_RANK[a.role]) return c.json({ error: 'Forbidden' }, 403);
+  if (b.photoData !== null && !photoData(b.photoData)) return c.json({ error: 'Choose a valid JPG, PNG or WebP photo under 120 KB after compression' }, 400);
+  await c.env.DB.prepare('UPDATE users SET photo_data=? WHERE id=? AND school_id=?').bind(b.photoData || null, id, sid(c)).run();
+  await audit(c.env.DB, { schoolId: sid(c), actorType: 'user', actorId: a.id, action: 'user.photo.update', entity: 'user', entityId: id, ip: ip(c) });
+  return c.json({ ok: true });
+});
+
 school.post('/users/:id/status', need('users.manage'), async (c) => {
   const { status } = await c.req.json().catch(() => ({}));
   if (!['active', 'disabled'].includes(status)) return c.json({ error: 'Invalid status' }, 400);
@@ -202,7 +215,7 @@ school.get('/students', need('students.read'), async (c) => {
   if (classId) { where.push('s.class_id=?'); args.push(Number(classId)); }
   where.push('s.status=?'); args.push(status || 'active');
   const { results } = await c.env.DB.prepare(
-    `SELECT s.id,s.admission_no,s.first_name,s.last_name,s.gender,s.class_id,c.name AS class_name,s.status
+    `SELECT s.id,s.admission_no,s.first_name,s.last_name,s.gender,s.photo_data,s.class_id,c.name AS class_name,s.status
      FROM students s LEFT JOIN classes c ON c.school_id=s.school_id AND c.id=s.class_id
      WHERE ${where.join(' AND ')} ORDER BY s.last_name,s.first_name LIMIT 500`).bind(...args).all();
   return c.json({ students: results });
@@ -244,6 +257,16 @@ async function nextAdmissionNo(db, schoolId) {
     "INSERT INTO app_settings (school_id,key,value) VALUES (?,'admission_seq','1') ON CONFLICT(school_id,key) DO UPDATE SET value=CAST(value AS INTEGER)+1 RETURNING value").bind(schoolId).first();
   return `${new Date().getFullYear()}/${String(r.value).padStart(4, '0')}`;
 }
+// Update a student's portrait; the verified session supplies the school scope.
+school.put('/students/:id/photo', need('students.write'), async (c) => {
+  const id = Number(c.req.param('id')), b = await c.req.json().catch(() => ({}));
+  if (!await c.env.DB.prepare('SELECT 1 FROM students WHERE id=? AND school_id=?').bind(id, sid(c)).first()) return c.json({ error: 'Student not found' }, 404);
+  if (b.photoData !== null && !photoData(b.photoData)) return c.json({ error: 'Choose a valid JPG, PNG or WebP photo under 120 KB after compression' }, 400);
+  await c.env.DB.prepare('UPDATE students SET photo_data=? WHERE id=? AND school_id=?').bind(b.photoData || null, id, sid(c)).run();
+  await audit(c.env.DB, { schoolId: sid(c), actorType: 'user', actorId: c.get('auth').id, action: 'student.photo.update', entity: 'student', entityId: id, ip: ip(c) });
+  return c.json({ ok: true });
+});
+
 school.post('/students/:id/parents', need('students.write'), async (c) => {
   const id = Number(c.req.param('id')), b = await c.req.json().catch(() => ({}));
   const s = await c.env.DB.prepare('SELECT id FROM students WHERE id=? AND school_id=?').bind(id, sid(c)).first();
