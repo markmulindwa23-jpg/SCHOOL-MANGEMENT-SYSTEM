@@ -110,6 +110,11 @@ finance.post('/receipts', need('finance.receipt'), async (c) => {
   if (!['cash', 'bank', 'mtn_momo', 'airtel_money', 'cheque', 'other'].includes(b.method)) return c.json({ error: 'Invalid payment method' }, 400);
   const payer = typeof b.payerName === 'string' && b.payerName.trim();
   if (!payer) return c.json({ error: 'Payer name is required' }, 400);
+  const operationId = typeof b._operationId === 'string' && /^[a-zA-Z0-9_-]{16,80}$/.test(b._operationId) ? b._operationId : null;
+  if (operationId) {
+    const prior = await db.prepare('SELECT receipt_no,verify_code,total_minor FROM receipts WHERE school_id=? AND client_operation_id=?').bind(s, operationId).first();
+    if (prior) return c.json({ receiptNo: prior.receipt_no, verifyCode: prior.verify_code, totalMinor: prior.total_minor, duplicate: true }, 200);
+  }
   const cb = await db.prepare('SELECT id,account_id FROM cashbooks WHERE id=? AND school_id=?').bind(Number(b.cashbookId), s).first();
   if (!cb) return c.json({ error: 'Cashbook not found' }, 404);
   for (const a of allocs) {
@@ -132,8 +137,8 @@ finance.post('/receipts', need('finance.receipt'), async (c) => {
   const R = 'SELECT id FROM receipts WHERE school_id=? AND receipt_no=?';
   const stmts = [
     db.prepare("INSERT INTO journals (school_id,journal_no,entry_date,memo,source,posted_by) VALUES (?,?,date('now'),?,'receipt',?)").bind(s, jno, `Receipt ${rno}`, uid),
-    db.prepare(`INSERT INTO receipts (school_id,receipt_no,parent_id,payer_name,total_minor,method,reference,cashbook_id,verify_code,received_on,issued_by)
-      VALUES (?,?,?,?,?,?,?,?,?,date('now'),?)`).bind(s, rno, b.parentId ? Number(b.parentId) : null, payer.trim(), total, b.method, b.reference ?? null, cb.id, code, uid),
+    db.prepare(`INSERT INTO receipts (school_id,receipt_no,parent_id,payer_name,total_minor,method,reference,cashbook_id,verify_code,received_on,issued_by,client_operation_id)
+      VALUES (?,?,?,?,?,?,?,?,?,date('now'),?,?)`).bind(s, rno, b.parentId ? Number(b.parentId) : null, payer.trim(), total, b.method, b.reference ?? null, cb.id, code, uid, operationId),
     db.prepare(`INSERT INTO journal_lines (school_id,journal_id,account_id,debit_minor,credit_minor) VALUES (?,(${J}),?,?,0)`).bind(s, s, jno, cb.account_id, total),
     db.prepare(`INSERT INTO financial_transactions (school_id,cashbook_id,txn_date,direction,amount_minor,description,receipt_id,journal_id,created_by)
       VALUES (?,?,date('now'),'in',?,?,(${R}),(${J}),?)`).bind(s, cb.id, total, `Receipt ${rno} from ${payer.trim()}`, s, rno, s, jno, uid),
@@ -150,7 +155,14 @@ finance.post('/receipts', need('finance.receipt'), async (c) => {
         .bind(s, s, rno, sidv, a.amountMinor, s, s, rno, sidv),
     );
   }
-  await db.batch(stmts);
+  try { await db.batch(stmts); }
+  catch (error) {
+    if (operationId) {
+      const prior = await db.prepare('SELECT receipt_no,verify_code,total_minor FROM receipts WHERE school_id=? AND client_operation_id=?').bind(s, operationId).first();
+      if (prior) return c.json({ receiptNo: prior.receipt_no, verifyCode: prior.verify_code, totalMinor: prior.total_minor, duplicate: true }, 200);
+    }
+    throw error;
+  }
   await audit(db, { schoolId: s, actorType: 'user', actorId: uid, action: 'receipt.issue', entity: 'receipt', entityId: rno, detail: { totalMinor: total, students: allocs.length }, ip: ip(c) });
   return c.json({ receiptNo: rno, verifyCode: code, totalMinor: total }, 201);
 });
@@ -249,12 +261,26 @@ finance.post('/expenses', need('finance.journal'), async (c) => {
   if (desc.length < 3) return c.json({ error: 'Describe what the money is for' }, 400);
   const date = b.expenseDate == null || b.expenseDate === '' ? new Date().toISOString().slice(0, 10) : b.expenseDate;
   if (!isDate(date)) return c.json({ error: 'Use a date like 2026-12-04' }, 400);
+  const operationId = typeof b._operationId === 'string' && /^[a-zA-Z0-9_-]{16,80}$/.test(b._operationId) ? b._operationId : null;
+  if (operationId) {
+    const prior = await db.prepare('SELECT id FROM expense_records WHERE school_id=? AND client_operation_id=?').bind(s, operationId).first();
+    if (prior) return c.json({ id: prior.id, duplicate: true }, 200);
+  }
   const acc = await db.prepare("SELECT id FROM accounts WHERE id=? AND school_id=? AND type='expense' AND is_active=1").bind(Number(b.expenseAccountId), s).first();
   if (!acc) return c.json({ error: 'Choose an expense account' }, 404);
   const cb = await db.prepare('SELECT id FROM cashbooks WHERE id=? AND school_id=?').bind(Number(b.cashbookId), s).first();
   if (!cb) return c.json({ error: 'Cashbook not found' }, 404);
-  const r = await db.prepare("INSERT INTO expense_records (school_id,expense_account_id,cashbook_id,amount_minor,payee,description,requested_by,expense_date,created_at) VALUES (?,?,?,?,?,?,?,?,datetime('now'))")
-    .bind(s, acc.id, cb.id, b.amountMinor, payee, desc, uid, date).run();
+  let r;
+  try {
+    r = await db.prepare("INSERT INTO expense_records (school_id,expense_account_id,cashbook_id,amount_minor,payee,description,requested_by,expense_date,created_at,client_operation_id) VALUES (?,?,?,?,?,?,?,?,datetime('now'),?)")
+      .bind(s, acc.id, cb.id, b.amountMinor, payee, desc, uid, date, operationId).run();
+  } catch (error) {
+    if (operationId) {
+      const prior = await db.prepare('SELECT id FROM expense_records WHERE school_id=? AND client_operation_id=?').bind(s, operationId).first();
+      if (prior) return c.json({ id: prior.id, duplicate: true }, 200);
+    }
+    throw error;
+  }
   await audit(db, { schoolId: s, actorType: 'user', actorId: uid, action: 'expense.request', entity: 'expense', entityId: r.meta.last_row_id, detail: { amountMinor: b.amountMinor }, ip: ip(c) });
   return c.json({ id: r.meta.last_row_id }, 201);
 });
