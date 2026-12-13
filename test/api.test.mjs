@@ -554,3 +554,19 @@ test('SUPPORT DESK: staff can create and track school-scoped requests; only scho
   assert.equal(updated.status, 'in_progress'); assert.equal(updated.staff_response, 'We are checking this issue.');
   assert.ok(w.env.sqlite.prepare("SELECT COUNT(*) n FROM audit_logs WHERE school_id=? AND action='support.ticket.create'").get(w.a.id).n >= 1);
 });
+
+
+test('HELP ASSISTANT: uses the configured AI binding without exposing school records', async () => {
+  const w = await world();
+  const noBinding = await w.a.dir.post('/api/school/support/assistant', { message: 'How do I issue a receipt?' });
+  assert.equal(noBinding.status, 503);
+  let seenModel = '', seenMessages = [];
+  w.env.AI = { run: async (model, input) => { seenModel=model; seenMessages=input.messages; return { response: 'Open New receipt, enter the payer and allocate the payment.' }; } };
+  const answer = await w.a.dir.post('/api/school/support/assistant', { message: 'How do I issue a receipt?' });
+  assert.equal(answer.status, 200);
+  assert.match(answer.json.answer, /New receipt/);
+  assert.match(seenModel, /llama/);
+  assert.equal(seenMessages.length, 2);
+  assert.match(seenMessages[0].content, /no access to private student/);
+  assert.equal((await w.a.dir.post('/api/school/support/assistant', { message: 'x'.repeat(1001) })).status, 400);
+});
