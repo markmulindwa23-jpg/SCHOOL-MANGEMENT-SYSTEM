@@ -73,7 +73,10 @@ function setApiBusy(delta) {
 async function api(method, path, body) {
   // Reuse very recent GET results for instant repeat navigation. Any successful
   // write invalidates this user's response cache so the next view is current.
-  if (method === 'GET' && navigator.onLine) {
+  // Authentication identity must always be verified by the server. Never
+  // serve /auth/me from the short-lived UI cache or persist it in IndexedDB.
+  const cacheableGet = method === 'GET' && !path.startsWith('/auth/');
+  if (cacheableGet && navigator.onLine) {
     try { const recent = await offlineGet(offlineKey(path), 5000); if (recent !== null) return recent; } catch (_) {}
   }
   setApiBusy(1);
@@ -84,7 +87,7 @@ async function api(method, path, body) {
     let data=null;try{data=await res.json();}catch(e){}
     if(res.status===401&&state.me&&!path.includes('/login')){state.me=null;state.csrf=null;location.hash='#/login';}
     if(!res.ok)throw Object.assign(new Error((data&&data.error)||'Request failed'),{status:res.status});
-    if(method==='GET') saveOfflineResponse(path,data).catch(()=>{});
+    if(cacheableGet) saveOfflineResponse(path,data).catch(()=>{});
     else await offlineInvalidatePartition();
     return data;
   } finally {
