@@ -56,7 +56,6 @@ async function chargeStudent(db, s, uid, ip_, p) {
 }
 finance.post('/charges', need('finance.journal'), async (c) => {
   const r = await chargeStudent(c.env.DB, sid(c), c.get('auth').id, ip(c), await c.req.json().catch(() => ({})));
-  if (r.status === 409 && r.error === 'This fee has already been charged for the term') return c.json({ duplicate: true, message: r.error }, 200);
   return r.error ? c.json({ error: r.error }, r.status) : c.json({ journalNo: r.journalNo }, 201);
 });
 // Charge every active student in a class. Students already charged for the term are skipped.
