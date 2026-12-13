@@ -1554,9 +1554,17 @@ async function renderNow() {
       if (!needFor[path] || can(needFor[path])) fn = schoolRoutes[path];
     }
     if (!fn) { shell(pageHead('Page not available', '') + `<div class="panel">${empty('You cannot open this page', 'It does not exist, or your account does not have access. Use the menu to continue.')}</div>`); return; }
-    const showLoader = false;
-    if (showLoader) showSystemLoader(state.theme);
-    try { await fn(); } finally { if (showLoader) hideSystemLoader(); }
+    // Give navigation immediate feedback while page data is loading. The shared
+    // workspace shell stays in place, so a slow request never leaves the previous
+    // page looking frozen after the user selects a new section.
+    const pageTitles = { '/': 'Dashboard', '/students': 'Students', '/receipts': 'Receipts', '/receipts/new': 'New receipt',
+      '/charges': 'Fee charges', '/outstanding': 'Outstanding fees', '/cashbook': 'Cashbook', '/trial-balance': 'Trial balance',
+      '/setup': 'School setup', '/staff': 'Staff accounts', '/family': 'Family portal', '/appearance': 'Appearance',
+      '/expenses': 'Expenses', '/statements': 'Statements', '/calculator': 'Calculator',
+      '/schools': 'Schools', '/plans': 'Plans', '/activity': 'Activity' };
+    const loadingTitle = pageTitles[path] || 'Loading page';
+    shell(pageHead(loadingTitle, '') + '<section class="panel" role="status" aria-live="polite"><p class="muted">Loading your latest records…</p><div class="loading-lines" aria-hidden="true"><div></div><div></div><div></div></div></section>');
+    await fn();
     const main = $('#main'); if (main) main.focus({ preventScroll: true });
   } catch (e) {
     if (e.status === 401) return;
