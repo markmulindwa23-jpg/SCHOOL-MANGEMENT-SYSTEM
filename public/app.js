@@ -71,9 +71,12 @@ async function syncOfflineWrites() {
         const res=await fetch('/api'+item.path,{method:item.method,credentials:'same-origin',cache:'no-store',headers:{'content-type':'application/json','x-csrf-token':state.csrf,'x-idempotency-key':item.operationId},body:JSON.stringify(item.body)});
         const data=await res.json().catch(()=>({}));
         if(!res.ok){
-          // Keep rejected items for review; never silently discard a failed money operation.
-          toast('A saved offline operation needs attention: '+(data.error||'server rejected it'),true);
-          break;
+          // A fee charge may already have been posted before the connection dropped.
+          // Its school/student/term/fee-item unique constraint makes this a safe replay outcome.
+          if(!(item.path==='/finance/charges' && res.status===409 && data.error==='This fee has already been charged for the term')){
+            toast('A saved offline operation needs attention: '+(data.error||'server rejected it'),true);
+            break;
+          }
         }
         await deleteOfflineWrite(item.key); synced++;
       }catch(_){break;}
