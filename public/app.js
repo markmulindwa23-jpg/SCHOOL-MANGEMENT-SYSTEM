@@ -474,6 +474,8 @@ function onUiClick(e) {
   if (pb) { setPref(pb.dataset.pref, pb.dataset.val); fillMenuPanel(); markModes(); return; }
   const eye = t.closest('[data-eye]');
   if (eye) { const inp = eye.parentElement.querySelector('input'), show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; eye.setAttribute('aria-pressed', String(show)); return; }
+  const profilePhoto = t.closest('#profile-photo-change');
+  if (profilePhoto) { const panel = $('#menu-panel'); if (panel) panel.hidden = true; photoDialog('Your profile photo', '/school/users/' + state.me.id + '/photo'); return; }
   const panel = document.querySelector('#menu-panel'), open = t.closest('#menu-open');
   if (open && panel) { panel.hidden = !panel.hidden; open.setAttribute('aria-expanded', String(!panel.hidden)); return; }
   if (panel && !panel.hidden && !t.closest('#menu-panel')) { panel.hidden = true; const o = document.querySelector('#menu-open'); if (o) o.setAttribute('aria-expanded', 'false'); }
@@ -574,7 +576,7 @@ function shell(inner) {
       <div class="top-actions">
         <button type="button" class="top-action" id="notice-open" title="Notifications" aria-label="Notifications">${icon('bell')}<span class="notice-dot" id="notice-dot" hidden></span></button>
         <button type="button" class="top-action" id="help-open" title="Help centre" aria-label="Help centre">${icon('help')}</button>
-        <button type="button" class="btn alt top-signout" id="logout" title="Sign out of Acadex">${icon('logout')}<span>Sign out</span></button>
+        <button type="button" class="btn alt top-signout" id="logout" title="Sign out of Acadex"><span>Sign out</span></button>
         <button type="button" class="top-user" id="menu-open" aria-haspopup="dialog" aria-expanded="false" title="Account, appearance and sign out">${photoMarkup(state.me.photoData || state.me.photo_data, state.me.name, 'avatar')}<span class="top-user-label"><b>${esc(state.me.name)}</b><small>${esc(platform ? 'Platform owner' : state.me.role)}</small></span><span aria-hidden="true">⌄</span></button>
       </div>
     </header>
@@ -1305,6 +1307,7 @@ async function staffPage() {
     const roles = assignableRoles();
     dialog('Add user', `<form id="uf"><div class="grid">${field('Full name', 'fullName', 'required autocomplete="off"')}${field('Username', 'username', 'required autocapitalize="none" autocomplete="off"', 'Letters, numbers, dots and dashes. Filled in from the name.')}
       ${select('Role', 'role', roles.map((r) => ({ value: r, label: roleLabel(r) })))}${field('Phone', 'phone', 'type="tel"')}${field('Email', 'email', 'type="email"')}</div>
+      <div class="new-user-photo"><span id="new-user-photo-preview" class="profile-photo profile-photo-fallback">?</span><div><b>Profile photo</b><small class="muted">Optional. Add a clear photo so colleagues can recognise this person.</small><input id="new-user-photo" type="file" accept="image/jpeg,image/png,image/webp"></div></div>
       <p class="muted" id="roleinfo"></p>
       <div id="parentbox" hidden><div class="field"><label for="f-parentq">Link to a parent record (optional)</label><input id="f-parentq" type="search" autocomplete="off" placeholder="Search by parent name or phone"><input type="hidden" id="f-parentId" name="parentId"><small id="parentchosen">The parent will then see the fee balances of that record's children.</small></div><div class="results" id="parentlist"></div></div>
       ${passwordField('Temporary password', 'At least 10 characters with letters and numbers. They must change it when they first sign in.')}
@@ -1314,9 +1317,10 @@ async function staffPage() {
         $('#f-role', el).addEventListener('change', info); info(); parentPicker(el);
         $('#f-fullName', el).addEventListener('blur', () => { const u = $('#f-username', el); if (!u.value) u.value = suggestUsername($('#f-fullName', el).value); });
         $('#genpw', el).addEventListener('click', () => { $('#f-password', el).value = genPassword(); });
+        $('#new-user-photo', el).addEventListener('change', async (ev) => { const file = ev.target.files[0]; if (!file) return; try { const data = await readProfilePhoto(file); $('#new-user-photo-preview', el).outerHTML = photoMarkup(data, $('#f-fullName', el).value || 'New staff member', 'profile-photo'); el.dataset.newPhoto = data; } catch (err) { $('#uferr', el).textContent = err.message; ev.target.value = ''; } });
         $('#uf', el).addEventListener('submit', async (e) => {
           e.preventDefault(); const d = formData(e.target); if (d.role !== 'parent' || !d.parentId) delete d.parentId;
-          try { await api('POST', '/school/users', d); close(); render(); credentialsDialog('Account created', d.username.trim().toLowerCase(), d.password); } catch (err) { $('#uferr', el).textContent = err.message; }
+          try { const created = await api('POST', '/school/users', d); if (el.dataset.newPhoto) { try { await api('PUT', '/school/users/' + created.id + '/photo', { photoData: el.dataset.newPhoto }); } catch (photoErr) { toast('Account created, but the photo could not be saved: ' + photoErr.message, true); } } close(); render(); credentialsDialog('Account created', d.username.trim().toLowerCase(), d.password); } catch (err) { $('#uferr', el).textContent = err.message; }
         });
       } });
   });
