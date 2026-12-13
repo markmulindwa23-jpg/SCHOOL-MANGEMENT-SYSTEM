@@ -15,6 +15,17 @@ const statusTag = (s) => {
 };
 const methodName = { cash: 'Cash', bank: 'Bank', mtn_momo: 'MTN MoMo', airtel_money: 'Airtel Money', cheque: 'Cheque', other: 'Other' };
 
+// Offline read cache. Data is partitioned by school/user and cleared on sign-out.
+const OFFLINE_DB = 'school-management-offline-v1';
+const OFFLINE_STORE = 'responses';
+let offlinePartition = 'public';
+function openOfflineDb() { return new Promise((resolve,reject)=>{ if(!('indexedDB' in window)) return reject(new Error('Local storage unavailable')); const req=indexedDB.open(OFFLINE_DB,1); req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(OFFLINE_STORE))req.result.createObjectStore(OFFLINE_STORE,{keyPath:'key'});}; req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error); }); }
+async function offlineGet(key) { const db=await openOfflineDb(); return new Promise((resolve,reject)=>{const q=db.transaction(OFFLINE_STORE,'readonly').objectStore(OFFLINE_STORE).get(key);q.onsuccess=()=>{db.close();const row=q.result;resolve(row&&Date.now()-row.savedAt<7*86400000?row.value:null);};q.onerror=()=>{db.close();reject(q.error);};}); }
+async function offlinePut(key,value) { const db=await openOfflineDb();return new Promise((resolve,reject)=>{const tx=db.transaction(OFFLINE_STORE,'readwrite');tx.objectStore(OFFLINE_STORE).put({key,value,savedAt:Date.now()});tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error);};}); }
+async function offlineClear() { try{const db=await openOfflineDb();await new Promise((resolve,reject)=>{const tx=db.transaction(OFFLINE_STORE,'readwrite');tx.objectStore(OFFLINE_STORE).clear();tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();}catch(_){} }
+function offlineKey(path){return 'p:'+offlinePartition+':'+path;}
+async function cachedOfflineResponse(path){try{return await offlineGet(offlineKey(path));}catch(_){return null;}}
+async function saveOfflineResponse(path,data){try{await offlinePut(offlineKey(path),data);}catch(_){/* storage unavailable or full */}}
 let pendingApiRequests = 0;
 function setApiBusy(delta) {
   pendingApiRequests = Math.max(0, pendingApiRequests + delta);
@@ -25,14 +36,13 @@ function setApiBusy(delta) {
 async function api(method, path, body) {
   setApiBusy(1);
   try {
-    const res = await fetch('/api' + path, {
-      method, credentials: 'same-origin', cache: 'no-store',
-      headers: { 'content-type': 'application/json', ...(state.csrf ? { 'x-csrf-token': state.csrf } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    let data = null; try { data = await res.json(); } catch (e) { /* no body */ }
-    if (res.status === 401 && state.me && !path.includes('/login')) { state.me = null; state.csrf = null; location.hash = '#/login'; }
-    if (!res.ok) throw Object.assign(new Error((data && data.error) || 'Request failed'), { status: res.status });
+    let res;
+    try { res = await fetch('/api' + path, { method, credentials:'same-origin', cache:'no-store', headers:{'content-type':'application/json',...(state.csrf?{'x-csrf-token':state.csrf}:{})}, body:body?JSON.stringify(body):undefined }); }
+    catch(networkError) { if(method==='GET'){const cached=await cachedOfflineResponse(path);if(cached!==null){document.body.classList.add('offline-mode');return cached;}} throw new Error(method==='GET'?'Offline: this information has not been saved on this device yet.':'You are offline. This change has NOT been submitted. Reconnect and try again.'); }
+    let data=null;try{data=await res.json();}catch(e){}
+    if(res.status===401&&state.me&&!path.includes('/login')){state.me=null;state.csrf=null;location.hash='#/login';}
+    if(!res.ok)throw Object.assign(new Error((data&&data.error)||'Request failed'),{status:res.status});
+    if(method==='GET')await saveOfflineResponse(path,data);
     return data;
   } finally {
     setApiBusy(-1);
@@ -500,6 +510,7 @@ function shell(inner) {
   const cur = currentPath();
   const links = navHtml(items, cur);
   $('#app').innerHTML = `<div class="shell reference-shell">
+    <div class="offline-notice" id="offline-notice" role="status" hidden>Offline mode: showing previously saved school information. Changes cannot be submitted until you reconnect.</div>
     <header class="reference-topbar" aria-label="System header">
       <div class="org">
         <a class="org-brand" href="#/" aria-label="Go to dashboard">${logoImg('logo', false)}<span class="t"><b>${esc(shownName(state.shown))}</b><small>${esc(platform ? 'Platform workspace' : (state.school?.name || 'School workspace'))}</small></span></a>
@@ -527,7 +538,7 @@ function shell(inner) {
   if (nav && window.ResizeObserver) new ResizeObserver(() => placeNavIndicator(false)).observe(nav);
   requestAnimationFrame(() => placeNavIndicator(false));
 }
-async function doLogout() { try { await api('POST', '/auth/logout'); } catch (e) { /* ignore */ } state.me = null; state.csrf = null; state.school = null; location.hash = '#/login'; render(); }
+async function doLogout(){try{await api('POST','/auth/logout');}catch(e){}await offlineClear();state.me=null;state.csrf=null;state.school=null;offlinePartition='public';document.body.classList.remove('offline-mode');location.hash='#/login';render();}
 document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#logout')) doLogout(); });
 const currentPath = () => (location.hash.replace(/^#/, '') || '/').split('?')[0];
 const query = () => new URLSearchParams((location.hash.split('?')[1]) || '');
@@ -1514,10 +1525,11 @@ async function boot() {
   const publicThemeReady = loadPublicTheme();
   let me = null;
   try {
-    me = await api('GET', '/auth/me');
-  } catch (e) {
-    state.me = null; state.csrf = null;
-    if (e.status !== 401) console.error('Could not confirm the current session', e);
+    me=await api('GET','/auth/me'); offlinePartition=me.type+':'+(me.schoolId||'platform')+':'+me.id;
+    await offlinePut('last-session',{me,partition:offlinePartition,savedAt:Date.now()}).catch(()=>{});
+  } catch(e) {
+    if(!navigator.onLine){try{const saved=await offlineGet('last-session');if(saved&&saved.me&&saved.partition){me=saved.me;offlinePartition=saved.partition;document.body.classList.add('offline-mode');}}catch(_){}}
+    if(!me){state.me=null;state.csrf=null;if(e.status!==401)console.error('Could not confirm the current session',e);}
   }
   await publicThemeReady;
   if (!me) return false;
@@ -1570,7 +1582,8 @@ document.addEventListener('click', async (event) => {
 });
 function updateConnectionStatus() {
   const el = document.querySelector('#connection-status'); if (!el) return;
-  el.textContent = navigator.onLine ? 'Online · connected to school records' : 'Offline · app shell available';
+  el.textContent=navigator.onLine?'Online · connected to school records':'Offline · saved information only';
+  const notice=document.querySelector('#offline-notice');if(notice)notice.hidden=navigator.onLine;
   el.dataset.online = navigator.onLine ? '1' : '0'; el.hidden = false;
 }
 window.addEventListener('online', updateConnectionStatus);
