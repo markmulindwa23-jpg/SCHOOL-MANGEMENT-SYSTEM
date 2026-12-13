@@ -1535,6 +1535,18 @@ async function render() {
   try { do { renderAgain = false; await renderNow(); } while (renderAgain); }
   finally { rendering = false; document.body.classList.remove('route-loading'); }
 }
+function pageLoadingPreview(title, message) {
+  const block = '<div class="preview-stat-grid" aria-hidden="true">' +
+    '<div class="preview-stat"><i></i><b></b><span></span></div>'.repeat(3) +
+    '</div><div class="preview-content-grid" aria-hidden="true">' +
+    '<section class="preview-panel"><div class="preview-heading"></div>' +
+    '<div class="preview-chart"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></section>' +
+    '<section class="preview-panel"><div class="preview-heading short"></div>' +
+    '<div class="preview-record"><i></i><span></span><b></b></div>'.repeat(5) +
+    '</section></div>';
+  return pageHead(title, '') + '<section class="page-preview" role="status" aria-live="polite"><p class="muted">' +
+    esc(message) + '</p>' + block + '<span class="sr-only">Page content is loading.</span></section>';
+}
 async function renderNow() {
   const path = currentPath();
   if (state.theme) applyTheme(state.theme);
@@ -1551,7 +1563,7 @@ async function renderNow() {
     else {
       const m = path.match(/^\/students\/(\d+)$/);
       if (m && can('students.read')) {
-        shell(pageHead('Student record', 'Loading student details…') + '<section class="panel" role="status" aria-live="polite"><p class="muted">Loading student and account information…</p><div class="loading-lines" aria-hidden="true"><div></div><div></div><div></div></div></section>');
+        shell(pageLoadingPreview('Student record', 'Loading student and account information…'));
         return await studentPage(+m[1]);
       }
       if (!needFor[path] || can(needFor[path])) fn = schoolRoutes[path];
@@ -1566,7 +1578,7 @@ async function renderNow() {
       '/expenses': 'Expenses', '/statements': 'Statements', '/calculator': 'Calculator',
       '/schools': 'Schools', '/plans': 'Plans', '/activity': 'Activity' };
     const loadingTitle = pageTitles[path] || 'Loading page';
-    shell(pageHead(loadingTitle, '') + '<section class="panel" role="status" aria-live="polite"><p class="muted">Loading your latest records…</p><div class="loading-lines" aria-hidden="true"><div></div><div></div><div></div></div></section>');
+    shell(pageLoadingPreview(loadingTitle, 'Loading your latest records…'));
     await fn();
     const main = $('#main'); if (main) main.focus({ preventScroll: true });
   } catch (e) {
