@@ -348,8 +348,10 @@ function setTheme(res, remember, updateSplash = true) {
 }
 async function loadPublicTheme() {
   try {
-    // The public splash and login always use the platform owner's published look.
-    setTheme(await api('GET', '/public/theme'), true, true);
+    // The public splash and login use the platform owner's published look.
+    // A late response must never overwrite a signed-in school's own branding.
+    const result = await api('GET', '/public/theme');
+    if (!state.me) setTheme(result, true, true);
   } catch (e) { /* keep the neutral fallback look */ }
 }
 if (window.matchMedia) { try { window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (state.theme) applyTheme(state.shown || state.theme); }); } catch (e) { /* old browser */ } }
@@ -1772,9 +1774,10 @@ async function boot(generation = bootGeneration) {
     if(!navigator.onLine){try{const saved=await offlineGet('last-session');if(saved&&saved.me&&saved.partition){me=saved.me;offlinePartition=saved.partition;document.body.classList.add('offline-mode');}}catch(_){}}
     if(!me){state.me=null;state.csrf=null;state.sessionCheckError={status:e.status||0,message:e.message||'No response from session check'};if(e.status!==401)console.error('Could not confirm the current session',e);}
   }
-  await publicThemeReady;
+  // Public branding is deliberately non-blocking: a slow optional theme endpoint
+  // must not hold up a valid sign-in or prevent the workspace from opening.
   if (generation !== bootGeneration) return false;
-  if (!me) return false;
+  if (!me) { await publicThemeReady; return false; }
   if (!navigator.onLine) document.body.classList.add('offline-mode');
 
   state.sessionCheckError = null;
