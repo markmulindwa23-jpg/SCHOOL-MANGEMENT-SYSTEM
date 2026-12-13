@@ -97,7 +97,7 @@ test('audit log is append-only; receipts cannot be deleted or have amounts chang
 test('support tickets are school-scoped and enforce valid states and content lengths', () => {
   const db = freshDb(); const x = twoSchools(db);
   const aUser = Number(db.prepare("INSERT INTO users (school_id,role_id,username,full_name,password_hash) SELECT ?,id,?,?,'x' FROM roles WHERE code='director'").run(x.a, 'dir-a', 'Director A').lastInsertRowid);
-  const bUser = Number(db.prepare("INSERT INTO users (school_id,role_id,username,full_name,password_hash) VALUES (?,?,?,?,'x')").run(x.b, 'dir-b', 'Director B').lastInsertRowid);
+  const bUser = Number(db.prepare("INSERT INTO users (school_id,role_id,username,full_name,password_hash) SELECT ?,id,?,?,'x' FROM roles WHERE code='director'").run(x.b, 'dir-b', 'Director B').lastInsertRowid);
   const id = Number(db.prepare("INSERT INTO support_tickets (school_id,created_by,category,subject,message) VALUES (?,?, 'technical','Cannot print receipt','The print dialog does not open.')").run(x.a, aUser).lastInsertRowid);
   assert.equal(db.prepare('SELECT school_id FROM support_tickets WHERE id=?').get(id).school_id, x.a);
   throwsMsg(() => db.prepare("INSERT INTO support_tickets (school_id,created_by,category,subject,message) VALUES (?,?, 'technical','Cross school','This should not be allowed.')").run(x.a, bUser), /FOREIGN KEY/);
