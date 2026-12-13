@@ -241,7 +241,7 @@ function fillSplash(t) {
 }
 const logoImg = (cls, fallback = true) => {
   const src = state.shown && state.shown.logo ? state.shown.logo : (fallback ? 'assets/scholarlink-logo.svg' : '');
-  return src ? `<img class="${cls}" src="${esc(src)}" alt="ScholarLink">` : `<span class="${cls} logo-placeholder" aria-label="ScholarLink">SL</span>`;
+  return src ? `<img class="${cls}" src="${esc(src)}" alt="Acadex">` : `<span class="${cls} logo-placeholder" aria-label="Acadex">SL</span>`;
 };
 
 // Show the splash for `seconds`, and keep it until `ready` settles. A click or key press dismisses it.
@@ -1671,7 +1671,7 @@ window.addEventListener('beforeinstallprompt', (event) => {
 });
 window.addEventListener('appinstalled', () => {
   installPrompt = null; const btn = document.querySelector('#pwa-install');
-  if (btn) btn.hidden = true; toast('ScholarLink has been installed on this device.');
+  if (btn) btn.hidden = true; toast('Acadex has been installed on this device.');
 });
 document.addEventListener('click', async (event) => {
   const btn = event.target.closest && event.target.closest('#pwa-install'); if (!btn) return;
