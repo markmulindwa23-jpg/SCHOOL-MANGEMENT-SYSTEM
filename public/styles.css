@@ -2663,3 +2663,13 @@ body.api-loading .route-progress {
 }
 
 .offline-notice{margin:10px 18px 0;padding:10px 14px;border:1px solid #d9b66b;border-radius:8px;background:#fff7e5;color:#76520c;font-size:.88rem}.offline-notice[hidden]{display:none}.connection-status[data-online="0"]{background:#fff7e5;color:#76520c;border:1px solid #d9b66b}
+
+
+/* Lightweight page-loading feedback while records are being fetched. */
+.loading-lines{display:grid;gap:12px;margin-top:18px;max-width:720px}
+.loading-lines>div{height:12px;border-radius:6px;background:linear-gradient(90deg,var(--line,#e7ebe7) 25%,var(--surface-soft,#f3f5f3) 50%,var(--line,#e7ebe7) 75%);background-size:200% 100%;animation:loading-sweep 1.25s ease-in-out infinite}
+.loading-lines>div:nth-child(1){width:92%}
+.loading-lines>div:nth-child(2){width:76%}
+.loading-lines>div:nth-child(3){width:84%}
+@keyframes loading-sweep{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){.loading-lines>div{animation:none}}
