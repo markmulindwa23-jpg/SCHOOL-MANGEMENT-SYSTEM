@@ -2661,3 +2661,5 @@ body.api-loading .route-progress {
 @media(prefers-reduced-motion:reduce) {
   body.route-loading .route-progress, body.api-loading .route-progress { animation:none; transform:scaleX(.65); }
 }
+
+.offline-notice{margin:10px 18px 0;padding:10px 14px;border:1px solid #d9b66b;border-radius:8px;background:#fff7e5;color:#76520c;font-size:.88rem}.offline-notice[hidden]{display:none}.connection-status[data-online="0"]{background:#fff7e5;color:#76520c;border:1px solid #d9b66b}
