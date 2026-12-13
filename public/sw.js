@@ -1,5 +1,5 @@
-const CACHE_NAME='acadex-shell-v1';
-const APP_SHELL=['/','/index.html','/styles.css','/app.js','/favicon.svg','/manifest.webmanifest','/assets/scholarlink-logo.svg','/assets/scholarlink-banner.svg','/icons/icon-192.svg','/icons/icon-512.svg'];
+const CACHE_NAME='acadex-shell-v2';
+const APP_SHELL=['/','/index.html','/styles.css','/app.js','/favicon.svg','/manifest.webmanifest','/assets/scholarlink-logo.svg','/assets/scholarlink-banner.svg','/icons/icon-192.svg','/icons/icon-512.svg','/icons/acadex-app-192.svg','/icons/acadex-app-512.svg'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE_NAME).then(c=>c.addAll(APP_SHELL)).then(()=>self.skipWaiting())));
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('scholarlink-shell-')&&k!==CACHE_NAME).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>(k.startsWith('scholarlink-shell-')||k.startsWith('acadex-shell-'))&&k!==CACHE_NAME).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const q=e.request,u=new URL(q.url);if(q.method!=='GET'||u.origin!==self.location.origin)return;if(u.pathname.startsWith('/api/'))return;if(q.mode==='navigate'){e.respondWith(fetch(q).catch(async()=>(await caches.match('/index.html'))||Response.error()));return;}if(APP_SHELL.includes(u.pathname))e.respondWith(caches.match(q).then(c=>c||fetch(q).then(res=>{if(res.ok){const copy=res.clone();caches.open(CACHE_NAME).then(cache=>cache.put(q,copy));}return res;})));});
