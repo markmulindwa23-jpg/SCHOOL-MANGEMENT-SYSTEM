@@ -24,7 +24,7 @@ let offlineDbPromise = null;
 function openOfflineDb() {
   if (offlineDbPromise) return offlineDbPromise;
   offlineDbPromise = new Promise((resolve,reject)=>{
-    if(!('indexedDB' in window)) return reject(new Error('Local storage unavailable'));
+    if(!('indexedDB' in window)) { offlineDbPromise = Promise.resolve(null); return resolve(null); }
     const req=indexedDB.open(OFFLINE_DB,2);
     req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(OFFLINE_STORE))req.result.createObjectStore(OFFLINE_STORE,{keyPath:'key'});};
     req.onsuccess=()=>{const db=req.result;db.onversionchange=()=>{db.close();offlineDbPromise=null;};resolve(db);};
@@ -48,6 +48,7 @@ async function queueOfflineWrite(method,path,body) {
 }
 async function pendingOfflineWrites() {
   const db=await openOfflineDb();
+  if(!db) return [];
   return new Promise((resolve,reject)=>{
     const rows=[], q=db.transaction(OFFLINE_STORE,'readonly').objectStore(OFFLINE_STORE).openCursor();
     q.onsuccess=()=>{const c=q.result;if(!c)return;if(String(c.key).startsWith(OFFLINE_QUEUE_PREFIX+offlinePartition+':'))rows.push({key:c.key,...c.value});c.continue();};
@@ -56,6 +57,7 @@ async function pendingOfflineWrites() {
 }
 async function deleteOfflineWrite(key) {
   const db=await openOfflineDb();
+  if(!db) return;
   return new Promise((resolve,reject)=>{const tx=db.transaction(OFFLINE_STORE,'readwrite');tx.objectStore(OFFLINE_STORE).delete(key);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
 }
 let offlineSyncRunning=false;
@@ -86,6 +88,7 @@ async function syncOfflineWrites() {
 }
 async function offlineGet(key,maxAge=7*86400000) {
   const db=await openOfflineDb();
+  if(!db) return null;
   return new Promise((resolve,reject)=>{
     const q=db.transaction(OFFLINE_STORE,'readonly').objectStore(OFFLINE_STORE).get(key);
     q.onsuccess=()=>{const row=q.result;resolve(row&&Date.now()-row.savedAt<maxAge?row.value:null);};
@@ -94,6 +97,7 @@ async function offlineGet(key,maxAge=7*86400000) {
 }
 async function offlinePut(key,value) {
   const db=await openOfflineDb();
+  if(!db) return;
   return new Promise((resolve,reject)=>{
     const tx=db.transaction(OFFLINE_STORE,'readwrite');
     tx.objectStore(OFFLINE_STORE).put({key,value,savedAt:Date.now()});
