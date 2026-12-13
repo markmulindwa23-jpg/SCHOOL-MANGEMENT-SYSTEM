@@ -126,13 +126,15 @@ async function api(method, path, body) {
   // Authentication identity must always be verified by the server. Never
   // serve /auth/me from the short-lived UI cache or persist it in IndexedDB.
   const cacheableGet = method === 'GET' && !path.startsWith('/auth/');
+  const idempotentWrite = method === 'POST' && ['/finance/receipts','/finance/expenses'].includes(path);
+  if (idempotentWrite) body = { ...(body || {}), _operationId: body?._operationId || makeOperationId() };
   if (cacheableGet && navigator.onLine) {
     try { const recent = await offlineGet(offlineKey(path), 5000); if (recent !== null) return recent; } catch (_) {}
   }
   setApiBusy(1);
   try {
     let res;
-    try { res = await fetch('/api' + path, { method, credentials:'same-origin', cache:'no-store', headers:{'content-type':'application/json',...(state.csrf?{'x-csrf-token':state.csrf}:{})}, body:body?JSON.stringify(body):undefined }); }
+    try { res = await fetch('/api' + path, { method, credentials:'same-origin', cache:'no-store', headers:{'content-type':'application/json',...(state.csrf?{'x-csrf-token':state.csrf}:{}),...(idempotentWrite?{'x-idempotency-key':body._operationId}:{})}, body:body?JSON.stringify(body):undefined }); }
     catch(networkError) {
       if(method==='GET'){const cached=await cachedOfflineResponse(path);if(cached!==null){document.body.classList.add('offline-mode');return cached;}}
       if(method!=='GET'){const queued=await queueOfflineWrite(method,path,body);if(queued)return queued;}
@@ -1742,7 +1744,7 @@ async function boot() {
   state.sessionCheckError = null;
   state.me = me;
   state.csrf = me.csrfToken;
-  if (me.type === 'school') {
+  if (me.type === 'school') { syncOfflineWrites();
     // Keep the workspace usable if the optional school profile or appearance endpoint
     // is temporarily unavailable. The actual API error is visible instead of being
     // mistaken for an invalid login.
