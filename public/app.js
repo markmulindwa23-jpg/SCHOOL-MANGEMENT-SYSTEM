@@ -770,7 +770,15 @@ function loginPage() {
   $('#login').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      const d = formData(e.target), remember = !!d.remember; delete d.remember;
+      // Read the three credential controls explicitly. This avoids browser/FormData
+      // edge cases where a synthetic or autofilled submit omits named controls.
+      const d = {
+        schoolCode: String($('#f-schoolCode')?.value || '').trim().toUpperCase(),
+        username: String($('#f-username')?.value || '').trim(),
+        password: String($('#f-password')?.value || '')
+      };
+      const remember = !!$('#f-remember')?.checked;
+      if (!d.schoolCode || !d.username || !d.password) throw new Error('Enter your school code, username and password.');
       const r = await api('POST', '/auth/login', d);
       try { localStorage.setItem('sms.code', String(d.schoolCode).trim().toUpperCase()); if (remember) localStorage.setItem('sms.user', String(d.username).trim()); else localStorage.removeItem('sms.user'); } catch (err) { /* storage unavailable */ }
       state.csrf = r.csrfToken;
@@ -791,7 +799,14 @@ function platformLoginPage() {
       <button class="btn wide" type="submit">Login</button><p class="err" id="err" role="alert"></p></form>`, '<div class="links"><a href="#/login">Back to school sign in</a></div>');
   $('#plogin').addEventListener('submit', async (e) => {
     e.preventDefault();
-    try { const r = await api('POST', '/auth/platform/login', formData(e.target)); state.csrf = r.csrfToken; await boot(++bootGeneration); if (!state.me) throw new Error('Your password was accepted, but the sign-in session could not be confirmed. Please refresh and try again.'); location.hash = '#/'; await render(); }
+    try {
+      const credentials = { email: String($('#f-email')?.value || '').trim(), password: String($('#f-password')?.value || '') };
+      if (!credentials.email || !credentials.password) throw new Error('Enter your email and password.');
+      const r = await api('POST', '/auth/platform/login', credentials);
+      state.csrf = r.csrfToken; await boot(++bootGeneration);
+      if (!state.me) throw new Error('Your password was accepted, but the sign-in session could not be confirmed. Please refresh and try again.');
+      location.hash = '#/'; await render();
+    }
     catch (err) { $('#err').textContent = err.message; }
   });
 }
