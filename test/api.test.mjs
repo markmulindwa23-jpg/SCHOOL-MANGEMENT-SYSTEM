@@ -778,3 +778,17 @@ test('ANNOUNCEMENTS AND NOTIFICATIONS: audience filtering and per-user read stat
   assert.equal((await w.b.dir.get('/api/school/announcements')).json.announcements.length,0);
   assert.equal((await w.b.dir.get('/api/school/notifications')).json.notifications.length,0);
 });
+
+
+test('SCHOOL CALENDAR: events respect audience and school boundaries', async () => {
+  const w=await world();
+  const parentCreate=await w.a.dir.post('/api/school/users',{username:'parentcalendar',fullName:'Parent Calendar',role:'parent',password:PW});
+  assert.equal(parentCreate.status,201);
+  const parent=client(w.env);assert.equal((await parent.login(w.a.code,'parentcalendar')).status,200);
+  const event=await w.a.dir.post('/api/school/calendar/events',{title:'Parents conference',startsAt:'2026-04-10T09:00',endsAt:'2026-04-10T11:00',location:'School hall',audience:'parents'});
+  assert.equal(event.status,201);
+  assert.equal((await w.a.dir.get('/api/school/calendar/events')).json.events.length,0);
+  assert.equal((await parent.get('/api/school/calendar/events')).json.events.length,1);
+  assert.equal((await w.b.dir.get('/api/school/calendar/events')).json.events.length,0);
+  assert.equal((await w.a.dir.post('/api/school/calendar/events',{title:'Invalid',startsAt:'2026-04-10T11:00',endsAt:'2026-04-10T09:00'})).status,400);
+});
