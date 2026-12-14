@@ -2797,3 +2797,28 @@ body.api-loading .route-progress {
  .shell.reference-shell .side-grip { display:none; }
  .shell.reference-shell .reference-side { order:2; }
 }
+
+
+/* Keep the workspace content inside the available grid column on wide screens. */
+@media (min-width:861px) {
+  .shell.reference-shell > main#main {
+    min-width:0 !important;
+    width:100% !important;
+    max-width:100% !important;
+    box-sizing:border-box !important;
+    overflow-x:auto;
+  }
+  .shell.reference-shell > main#main > * {
+    min-width:0;
+    max-width:100%;
+    box-sizing:border-box;
+  }
+  .shell.reference-shell .head,
+  .shell.reference-shell .panel,
+  .shell.reference-shell .toolbar,
+  .shell.reference-shell .facts,
+  .shell.reference-shell .table-wrap {
+    max-width:100%;
+    min-width:0;
+  }
+}
