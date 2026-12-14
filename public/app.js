@@ -639,7 +639,7 @@ function initUi() {
 /* ---------- navigation ---------- */
 const schoolNav = () => [
   { h: 'Overview' }, { to: '/', label: 'Dashboard', i: 'grid' }, { to: '/calculator', label: 'Calculator', i: 'calculator' },
-  { h: 'People' }, { to: '/students', label: 'Students', p: 'students.read', i: 'users' }, { to: '/family', label: 'My children', p: 'portal.family', i: 'heart' },
+  { h: 'People' }, { to: '/students', label: 'Students', p: 'students.read', i: 'users' }, { to: '/attendance', label: 'Daily attendance', p: 'attendance.write', i: 'check' }, { to: '/family', label: 'My children', p: 'portal.family', i: 'heart' },
   { h: 'Fees' }, { to: '/receipts/new', label: 'New receipt', p: 'finance.receipt', i: 'plus' }, { to: '/receipts', label: 'Receipts', p: 'finance.read', i: 'receipt' },
   { to: '/charges', label: 'Charge fees', p: 'finance.journal', i: 'cash' }, { to: '/outstanding', label: 'Outstanding balances', p: 'finance.read', i: 'list' },
   { h: 'Books' }, { to: '/cashbook', label: 'Cashbook', p: 'finance.read', i: 'book' }, { to: '/expenses', label: 'Expenses', p: 'finance.read', i: 'out' }, { to: '/trial-balance', label: 'Trial balance', p: 'finance.read', i: 'scale' }, { to: '/statements', label: 'Financial statements', p: 'finance.read', i: 'chart' },
@@ -1729,10 +1729,61 @@ function calcInput(action) {
   }
   show();
 }
+async function attendancePage() {
+  const classes = (await api('GET', '/school/classes')).classes || [];
+  const q = query(), selectedClass = q.get('classId') || String(classes[0]?.id || '');
+  const day = q.get('day') || todayStr();
+  const options = classes.map(c => `<option value="${c.id}" ${String(c.id)===selectedClass?'selected':''}>${esc(c.name)}${c.stream?' · '+esc(c.stream):''}</option>`).join('');
+  shell(pageHead('Daily attendance', 'Record and review each class register by date.') +
+    (classes.length ? `<form class="toolbar panel" id="attendance-filter">
+      <div class="field"><label for="attendance-class">Class</label><select id="attendance-class" name="classId" required>${options}</select></div>
+      <div class="field"><label for="attendance-day">Date</label><input id="attendance-day" name="day" type="date" value="${esc(day)}" required></div>
+      <div><button class="btn" type="submit">Load register</button></div>
+    </form><div id="attendance-register" class="panel"><p class="muted">Loading register…</p></div>`
+    : `<div class="panel">${empty('No classes yet', 'Create classes in School setup before recording attendance.')}</div>`));
+  if (!classes.length) return;
+  const load = async () => {
+    const classId = $('#attendance-class').value, date = $('#attendance-day').value;
+    if (!date) return;
+    location.hash = `#/attendance?classId=${encodeURIComponent(classId)}&day=${encodeURIComponent(date)}`;
+    const host = $('#attendance-register');
+    host.innerHTML = '<p class="muted">Loading register…</p>';
+    try {
+      const data = await api('GET', `/school/attendance?classId=${encodeURIComponent(classId)}&day=${encodeURIComponent(date)}`);
+      if (!data.students.length) { host.innerHTML = `<p class="muted">${esc(data.class.name)} has no active students for this register.</p>`; return; }
+      host.innerHTML = `<div class="head"><div><h2>${esc(data.class.name)}${data.class.stream?' · '+esc(data.class.stream):''}</h2><p class="muted">${esc(date)} · ${data.students.length} students</p></div><span class="tag">${data.students.filter(x=>x.status).length} marked</span></div>
+        <form id="attendance-form"><div class="table-wrap"><table><thead><tr><th>Admission no.</th><th>Student</th><th>Attendance</th></tr></thead><tbody>${data.students.map(st=>`<tr><td>${esc(st.admission_no)}</td><td>${esc([st.first_name,st.other_names,st.last_name].filter(Boolean).join(' '))}</td><td><select data-attendance-student="${st.id}" aria-label="Attendance for ${esc(st.first_name)} ${esc(st.last_name)}" ${can('attendance.write')?'':'disabled'}>
+          ${[['','Not marked'],['present','Present'],['absent','Absent'],['late','Late'],['excused','Excused']].map(([v,l])=>`<option value="${v}" ${(st.status||'')===v?'selected':''}>${l}</option>`).join('')}
+        </select></td></tr>`).join('')}</tbody></table></div>
+        ${can('attendance.write')?'<div class="actions spaced"><button class="btn" type="submit">Save attendance</button></div>':'<p class="muted spaced">You have read-only access to this register.</p>'}
+        <p class="err" id="attendance-error" role="alert"></p></form>`;
+      const form = $('#attendance-form');
+      if (form && can('attendance.write')) form.addEventListener('submit', async e => {
+        e.preventDefault();
+        const records = [...form.querySelectorAll('[data-attendance-student]')].filter(x=>x.value).map(x=>({studentId:Number(x.dataset.attendanceStudent),status:x.value}));
+        if (!records.length) { $('#attendance-error').textContent='Choose an attendance status for at least one student.'; return; }
+        const button=form.querySelector('button[type="submit"]'); button.disabled=true;
+        try { const result=await api('POST','/school/attendance/bulk',{classId:Number(classId),day:date,records}); toast(`Saved attendance for ${result.saved} students.`); await loadRegisterOnly(); }
+        catch(err) { $('#attendance-error').textContent=err.message; }
+        finally { button.disabled=false; }
+      });
+    } catch (err) { host.innerHTML=`<p class="err" role="alert">${esc(err.message)}</p>`; }
+  };
+  const loadRegisterOnly = async () => {
+    const data = await api('GET', `/school/attendance?classId=${encodeURIComponent($('#attendance-class').value)}&day=${encodeURIComponent($('#attendance-day').value)}`);
+    const selects = [...document.querySelectorAll('[data-attendance-student]')];
+    for (const select of selects) {
+      const row=data.students.find(x=>String(x.id)===select.dataset.attendanceStudent);
+      if (row) select.value=row.status || '';
+    }
+  };
+  $('#attendance-filter').addEventListener('submit', e => { e.preventDefault(); load(); });
+  await load();
+}
 const schoolRoutes = { '/': dashboard, '/students': studentsPage, '/receipts': receiptsPage, '/receipts/new': newReceiptPage, '/charges': chargesPage, '/outstanding': outstandingPage,
-  '/cashbook': cashbookPage, '/trial-balance': trialBalancePage, '/setup': setupPage, '/staff': staffPage, '/family': familyPage, '/appearance': appearancePage, '/expenses': expensesPage, '/statements': statementsPage, '/calculator': calculatorPage };
+  '/cashbook': cashbookPage, '/trial-balance': trialBalancePage, '/setup': setupPage, '/staff': staffPage, '/family': familyPage, '/appearance': appearancePage, '/expenses': expensesPage, '/statements': statementsPage, '/calculator': calculatorPage, '/attendance': attendancePage };
 const needFor = { '/students': 'students.read', '/receipts': 'finance.read', '/receipts/new': 'finance.receipt', '/charges': 'finance.journal', '/outstanding': 'finance.read', '/cashbook': 'finance.read',
-  '/trial-balance': 'finance.read', '/expenses': 'finance.read', '/statements': 'finance.read', '/setup': 'school.manage', '/appearance': 'school.manage', '/staff': 'users.manage', '/family': 'portal.family' };
+  '/trial-balance': 'finance.read', '/expenses': 'finance.read', '/statements': 'finance.read', '/attendance': 'academics.read', '/setup': 'school.manage', '/appearance': 'school.manage', '/staff': 'users.manage', '/family': 'portal.family' };
 const platformRoutes = { '/': platformOverview, '/calculator': calculatorPage, '/schools': schoolsPage, '/plans': plansPage, '/activity': activityPage, '/appearance': appearancePage };
 
 // Page loads run one at a time, so a slow earlier page can never land on top of a newer one.
@@ -1785,7 +1836,7 @@ async function renderNow() {
     const pageTitles = { '/': 'Dashboard', '/students': 'Students', '/receipts': 'Receipts', '/receipts/new': 'New receipt',
       '/charges': 'Fee charges', '/outstanding': 'Outstanding fees', '/cashbook': 'Cashbook', '/trial-balance': 'Trial balance',
       '/setup': 'School setup', '/staff': 'Staff accounts', '/family': 'Family portal', '/appearance': 'Appearance',
-      '/expenses': 'Expenses', '/statements': 'Statements', '/calculator': 'Calculator',
+      '/expenses': 'Expenses', '/statements': 'Statements', '/calculator': 'Calculator', '/attendance': 'Daily attendance',
       '/schools': 'Schools', '/plans': 'Plans', '/activity': 'Activity' };
     const loadingTitle = pageTitles[path] || 'Loading page';
     shell(pageLoadingPreview(loadingTitle, 'Loading your latest records…'));
