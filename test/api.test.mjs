@@ -239,6 +239,8 @@ test('parent portal shows only the parent\'s own children', async () => {
   const w = await world(), d = w.a.dir, A = await seedAcademics(d);
   const s1 = (await admit(d, 'Amina', A.classId)).json.id, s2 = (await admit(d, 'Other', A.classId)).json.id;
   await d.post('/api/finance/charges', { studentId: s1, termId: A.termId, feeItemId: A.feeItemId, amountMinor: 120000 });
+  const paid = await d.post('/api/finance/receipts', { payerName: 'Mum', method: 'cash', cashbookId: A.cashbookId, allocations: [{ studentId: s1, amountMinor: 50000 }] });
+  assert.equal(paid.status, 201);
   const pu = (await d.post('/api/school/users', { username: 'mum1', fullName: 'Mum', role: 'parent', password: PW })).json.id;
   const parentId = (await d.post(`/api/school/students/${s1}/parents`, { fullName: 'Mum' })).json.parentId;
   assert.equal((await d.post(`/api/school/parents/${parentId}/link-user`, { userId: pu })).status, 200);
@@ -246,6 +248,9 @@ test('parent portal shows only the parent\'s own children', async () => {
   const kids = (await P.get('/api/school/family/children')).json.children;
   assert.deepEqual(kids.map((k) => k.id), [s1]); assert.equal(kids[0].balance_minor, 120000);
   assert.equal((await P.get(`/api/school/family/children/${s1}/ledger`)).status, 200);
+  const parentReceipts=await P.get(`/api/school/family/children/${s1}/receipts`);
+  assert.equal(parentReceipts.status,200);assert.equal(parentReceipts.json.receipts.length,1);assert.equal(parentReceipts.json.receipts[0].allocated_minor,50000);
+  assert.equal((await P.get(`/api/school/family/children/${s2}/receipts`)).status,404);
   assert.equal((await P.get(`/api/school/family/children/${s2}/ledger`)).status, 404);
   assert.equal((await P.get('/api/school/students')).status, 403);
   assert.equal((await P.get('/api/finance/receipts')).status, 403);
