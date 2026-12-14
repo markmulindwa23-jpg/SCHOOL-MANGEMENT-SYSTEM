@@ -775,7 +775,7 @@ school.post('/timetable', need('timetable.manage'), async (c) => {
   const weekday=Number(b.weekday),termId=b.termId==null||b.termId===''?null:Number(b.termId);
   const start=String(b.startsAt||''),end=String(b.endsAt||''),room=str(b.room||'',80);
   if(![classId,subjectId,weekday].every(Number.isInteger)||classId<=0||subjectId<=0||weekday<1||weekday>7||
-    !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(end)||start>=end||
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(end)||start>=end||
     (teacherId!==null&&(!Number.isInteger(teacherId)||teacherId<=0))||(termId!==null&&(!Number.isInteger(termId)||termId<=0)))
     return c.json({error:'Check the class, subject, day and lesson times'},400);
   const [cls,subject,teacher,term]=await Promise.all([
