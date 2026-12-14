@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { app } from '../src/index.js';
+import worker, { app } from '../src/index.js';
 import { createD1 } from './d1shim.mjs';
 import { hashPassword } from '../src/lib/crypto.js';
 
@@ -817,4 +817,20 @@ test('CSV EXPORTS: exports are school-authenticated and date ranges are validate
   assert.equal(teacherCreate.status,201);
   const teacher=client(w.env);await teacher.login(w.a.code,'exportteacher');
   assert.equal((await teacher.get('/api/school/exports/finance.csv?from=2026-03-01&to=2026-03-31')).status,403);
+});
+
+
+test('SCHEDULED SUBSCRIPTION REMINDERS: cron retries do not duplicate Director notices', async () => {
+  const w=await world();
+  const sub=w.env.sqlite.prepare("SELECT id,school_id FROM subscriptions WHERE school_id=? ORDER BY id DESC LIMIT 1").get(w.a.id);
+  w.env.sqlite.prepare("UPDATE subscriptions SET expires_on=date('now','+10 days'),status='active' WHERE id=?").run(sub.id);
+  await worker.scheduled({},w.env);
+  await worker.scheduled({},w.env);
+  let rows=w.env.sqlite.prepare("SELECT COUNT(*) n FROM notifications WHERE school_id=? AND user_id=(SELECT id FROM users WHERE school_id=? AND username='dira') AND title='Subscription renewal due'").get(w.a.id,w.a.id);
+  assert.equal(rows.n,1);
+  w.env.sqlite.prepare("UPDATE subscriptions SET expires_on=date('now','-1 day'),status='grace' WHERE id=?").run(sub.id);
+  await worker.scheduled({},w.env);
+  await worker.scheduled({},w.env);
+  rows=w.env.sqlite.prepare("SELECT COUNT(*) n FROM notifications WHERE school_id=? AND user_id=(SELECT id FROM users WHERE school_id=? AND username='dira') AND title='Subscription in grace period'").get(w.a.id,w.a.id);
+  assert.equal(rows.n,1);
 });
