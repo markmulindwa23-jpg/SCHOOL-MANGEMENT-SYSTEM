@@ -64,15 +64,18 @@ Implemented in the rebuild branch:
 - Library catalogue and book loans/returns; inventory items and immutable stock movements; transport routes, vehicles and student allocations with capacity checks.
 - School announcements with audience filtering, personal notifications with read state, and an audience-scoped school calendar.
 - CSV exports for student registers, attendance and finance transactions; an opt-in local command for exporting a remote D1 backup.
+- Parent portal access to linked children's fee ledgers, published report cards and posted payment receipts; receipt verification links are included.
+- Daily scheduled subscription-expiry and grace-period reminders to each school's Director, protected by notification deduplication keys.
 - Offline write queue covers finance receipts/expenses/charges and replay-safe attendance and marks updates. Reads use a school/user-partitioned local cache. The PWA install support is present.
 
 The implementation is still being tested. Do not treat these modules as production-ready until the complete current branch passes CI, the new additive migrations are applied to a preview database and exercised, and phone/tablet checks are completed.
 
 ## Still required before release
-- Parent portal fee-payment history and downloadable receipt access; richer parent/teacher messaging and automated WhatsApp Business integration.
+- Richer parent/teacher two-way messaging and automated WhatsApp Business integration; parents can already receive school announcements and notifications.
 - PDF file generation (current statements/receipts use browser printing); R2-backed file/photo uploads; password-reset/invite email delivery.
 - Live MTN MoMo/Airtel Money integration and subscription renewal/upgrade workflows; these require merchant/provider credentials and verified callbacks.
 - Complete preview-D1 migration and workflow verification, backup/restore rehearsal, real-browser testing on phones/tablets, and security review of every role and tenant boundary.
+- Subscription plan upgrade/downgrade requests and self-service renewal; expiry reminders are implemented, but renewals are still handled manually by the platform team.
 - Any remaining offline-write workflows must be designed with replay protection before being queued. Do not queue non-idempotent stock, loan, transport or finance operations without server-side idempotency.
 
 ## Deployment: database ready, Worker NOT yet deployed
