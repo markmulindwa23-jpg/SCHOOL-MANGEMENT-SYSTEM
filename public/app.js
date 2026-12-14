@@ -1422,10 +1422,17 @@ async function appearancePage() {
   });
 }
 
-const ROLE_RANK = { director: 100, headteacher: 80, deputy: 70, bursar: 50, secretary: 50, teacher: 40, parent: 10, student: 10 };
+const ROLE_RANK = { director: 100, headteacher: 80, deputy: 70, bursar: 50, secretary: 50, teacher: 40,
+  librarian: 35, storekeeper: 34, accountant: 33, transport_officer: 32, school_nurse: 31, support_staff: 30, parent: 10, student: 10 };
 const ROLE_INFO = { director: 'Full control of the school, including accounts and appearance', headteacher: 'Students, academics and a view of finance', deputy: 'Same as a headteacher',
-  bursar: 'Fees, receipts, cashbook and books', teacher: 'Marks and attendance', secretary: 'Admissions and announcements', parent: 'Sees the fee balances of their own children only', student: 'Sees their own records only' };
-const roleLabel = (r) => r.charAt(0).toUpperCase() + r.slice(1);
+  bursar: 'Fees, receipts, cashbook and books', teacher: 'Marks and attendance',
+  librarian: 'Library catalogue, book issues and returns only', storekeeper: 'Inventory items and stock movements only',
+  accountant: 'Read-only access to financial records and reports', transport_officer: 'School routes, vehicles and student transport only',
+  school_nurse: 'Read-only access to basic student records', support_staff: 'No default access to confidential school records; the Director can grant specific permissions',
+  secretary: 'Admissions and announcements', parent: 'Sees the fee balances of their own children only', student: 'Sees their own records only' };
+const ROLE_LABELS = { deputy: 'Deputy Headteacher', librarian: 'Librarian', storekeeper: 'Storekeeper', accountant: 'Accountant',
+  transport_officer: 'Transport Officer', school_nurse: 'School Nurse / Matron', support_staff: 'Support Staff' };
+const roleLabel = (r) => ROLE_LABELS[r] || r.charAt(0).toUpperCase() + r.slice(1);
 const assignableRoles = () => Object.keys(ROLE_RANK).filter((r) => state.me.role === 'director' || ROLE_RANK[r] < ROLE_RANK[state.me.role]);
 const canManageUser = (u) => u.id !== state.me.id && (state.me.role === 'director' || ROLE_RANK[u.role] < ROLE_RANK[state.me.role]);
 function genPassword() {
