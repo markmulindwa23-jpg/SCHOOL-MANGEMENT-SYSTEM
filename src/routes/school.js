@@ -127,7 +127,7 @@ school.delete('/theme', need('school.manage'), async (c) => {
 });
 
 // ---- Users and permissions ----
-const ROLE_RANK = { director: 100, headteacher: 80, deputy: 70, bursar: 50, secretary: 50, teacher: 40, parent: 10, student: 10 };
+const ROLE_RANK = { director: 100, headteacher: 80, deputy: 70, bursar: 50, secretary: 50, teacher: 40, librarian: 35, storekeeper: 34, accountant: 33, transport_officer: 32, school_nurse: 31, support_staff: 30, parent: 10, student: 10 };
 
 school.get('/users', need('users.manage'), async (c) => {
   const { results } = await c.env.DB.prepare(
