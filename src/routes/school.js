@@ -494,3 +494,112 @@ school.get('/users/:id/permissions', need('users.manage'), async (c) => {
   if (!u) return c.json({ error: 'User not found' }, 404);
   return c.json({ permissions: await effectivePermissions(c.env.DB, id, sid(c)) });
 });
+
+
+// ---- Subjects, assessments and marks ----
+async function teacherCanMark(db, auth, classId, subjectId) {
+  if (auth.role !== 'teacher') return true;
+  return !!(await db.prepare(
+    'SELECT 1 FROM teacher_assignments WHERE school_id=? AND teacher_user_id=? AND class_id=? AND subject_id=? LIMIT 1'
+  ).bind(auth.schoolId, auth.id, classId, subjectId).first());
+}
+school.get('/academic/subjects', need('academics.read'), async (c) =>
+  c.json({ subjects: (await c.env.DB.prepare(
+    'SELECT id,name,code FROM subjects WHERE school_id=? ORDER BY name'
+  ).bind(sid(c)).all()).results }));
+school.post('/academic/subjects', need('school.manage'), async (c) => {
+  const b = await c.req.json().catch(() => ({})), name = str(b.name, 80), code = b.code == null ? null : str(b.code, 20);
+  if (!name) return c.json({ error: 'Subject name is required' }, 400);
+  try {
+    const r = await c.env.DB.prepare('INSERT INTO subjects (school_id,name,code) VALUES (?,?,?)')
+      .bind(sid(c), name, code).run();
+    await audit(c.env.DB, { schoolId: sid(c), actorType: 'user', actorId: c.get('auth').id, action: 'academic.subject.create', entity: 'subject', entityId: r.meta.last_row_id, detail: { name, code }, ip: ip(c) });
+    return c.json({ id: r.meta.last_row_id }, 201);
+  } catch { return c.json({ error: 'That subject already exists' }, 409); }
+});
+school.get('/academic/assessments', need('academics.read'), async (c) => {
+  const classId = c.req.query('classId'), termId = c.req.query('termId');
+  const clauses = ['a.school_id=?'], args = [sid(c)];
+  if (classId) { if (!Number.isInteger(Number(classId)) || Number(classId) <= 0) return c.json({ error: 'Invalid class' }, 400); clauses.push('a.class_id=?'); args.push(Number(classId)); }
+  if (termId) { if (!Number.isInteger(Number(termId)) || Number(termId) <= 0) return c.json({ error: 'Invalid term' }, 400); clauses.push('a.term_id=?'); args.push(Number(termId)); }
+  const { results } = await c.env.DB.prepare(
+    `SELECT a.id,a.name,a.max_score,a.weight,a.class_id,a.term_id,a.subject_id,
+       cl.name AS class_name,cl.stream,t.name AS term_name,y.name AS year_name,s.name AS subject_name
+     FROM assessments a JOIN classes cl ON cl.school_id=a.school_id AND cl.id=a.class_id
+     JOIN academic_terms t ON t.school_id=a.school_id AND t.id=a.term_id
+     JOIN academic_years y ON y.school_id=t.school_id AND y.id=t.academic_year_id
+     JOIN subjects s ON s.school_id=a.school_id AND s.id=a.subject_id
+     WHERE ${clauses.join(' AND ')} ORDER BY t.starts_on DESC,cl.level_order,s.name,a.name`
+  ).bind(...args).all();
+  return c.json({ assessments: results });
+});
+school.post('/academic/assessments', need('marks.write'), async (c) => {
+  const b = await c.req.json().catch(() => ({})), auth = c.get('auth'), schoolId = sid(c);
+  const classId = Number(b.classId), termId = Number(b.termId), subjectId = Number(b.subjectId);
+  const name = str(b.name, 100), maxScore = Number(b.maxScore), weight = b.weight == null ? 1 : Number(b.weight);
+  if (![classId,termId,subjectId].every(n => Number.isInteger(n) && n > 0) || !name ||
+      !Number.isFinite(maxScore) || maxScore <= 0 || maxScore > 10000 ||
+      !Number.isFinite(weight) || weight <= 0 || weight > 100) {
+    return c.json({ error: 'Choose a class, term and subject, and enter a valid assessment name, maximum score and weight' }, 400);
+  }
+  const [cl, term, subject] = await Promise.all([
+    c.env.DB.prepare('SELECT id FROM classes WHERE id=? AND school_id=?').bind(classId, schoolId).first(),
+    c.env.DB.prepare('SELECT id FROM academic_terms WHERE id=? AND school_id=?').bind(termId, schoolId).first(),
+    c.env.DB.prepare('SELECT id FROM subjects WHERE id=? AND school_id=?').bind(subjectId, schoolId).first()
+  ]);
+  if (!cl || !term || !subject) return c.json({ error: 'Class, term or subject not found in this school' }, 404);
+  if (!(await teacherCanMark(c.env.DB, auth, classId, subjectId))) return c.json({ error: 'You are not assigned to this class and subject' }, 403);
+  try {
+    const r = await c.env.DB.prepare('INSERT INTO assessments (school_id,term_id,class_id,subject_id,name,max_score,weight) VALUES (?,?,?,?,?,?,?)')
+      .bind(schoolId,termId,classId,subjectId,name,maxScore,weight).run();
+    await audit(c.env.DB, { schoolId, actorType: 'user', actorId: auth.id, action: 'academic.assessment.create', entity: 'assessment', entityId: r.meta.last_row_id, detail: { classId, termId, subjectId, maxScore, weight }, ip: ip(c) });
+    return c.json({ id: r.meta.last_row_id }, 201);
+  } catch { return c.json({ error: 'Could not create this assessment' }, 400); }
+});
+school.get('/academic/assessments/:id/marks', need('academics.read'), async (c) => {
+  const id = Number(c.req.param('id')), schoolId = sid(c), auth = c.get('auth');
+  const assessment = await c.env.DB.prepare(
+    'SELECT id,name,max_score,class_id,subject_id,term_id FROM assessments WHERE id=? AND school_id=?'
+  ).bind(id,schoolId).first();
+  if (!assessment) return c.json({ error: 'Assessment not found' }, 404);
+  if (!(await teacherCanMark(c.env.DB, auth, assessment.class_id, assessment.subject_id))) return c.json({ error: 'You are not assigned to this class and subject' }, 403);
+  const { results } = await c.env.DB.prepare(
+    `SELECT s.id,s.admission_no,s.first_name,s.last_name,m.score
+     FROM students s LEFT JOIN marks m ON m.school_id=s.school_id AND m.student_id=s.id AND m.assessment_id=?
+     WHERE s.school_id=? AND s.class_id=? AND s.status='active'
+     ORDER BY s.first_name,s.last_name,s.admission_no`
+  ).bind(id,schoolId,assessment.class_id).all();
+  return c.json({ assessment, students: results });
+});
+school.post('/academic/assessments/:id/marks', need('marks.write'), async (c) => {
+  const id = Number(c.req.param('id')), schoolId = sid(c), auth = c.get('auth');
+  const b = await c.req.json().catch(() => ({})), records = b.records;
+  if (!Number.isInteger(id) || id <= 0 || !Array.isArray(records) || !records.length || records.length > 500) {
+    return c.json({ error: 'Provide 1–500 student marks' }, 400);
+  }
+  const assessment = await c.env.DB.prepare(
+    'SELECT id,name,max_score,class_id,subject_id FROM assessments WHERE id=? AND school_id=?'
+  ).bind(id,schoolId).first();
+  if (!assessment) return c.json({ error: 'Assessment not found' }, 404);
+  if (!(await teacherCanMark(c.env.DB, auth, assessment.class_id, assessment.subject_id))) return c.json({ error: 'You are not assigned to this class and subject' }, 403);
+  const seen = new Set();
+  for (const row of records) {
+    const studentId = Number(row?.studentId), score = Number(row?.score);
+    if (!Number.isInteger(studentId) || studentId <= 0 || !Number.isFinite(score) || score < 0 || score > assessment.max_score || seen.has(studentId)) {
+      return c.json({ error: 'Each student must appear once with a score between zero and the assessment maximum' }, 400);
+    }
+    seen.add(studentId);
+  }
+  const ids = [...seen], placeholders = ids.map(() => '?').join(',');
+  const found = await c.env.DB.prepare(
+    `SELECT id FROM students WHERE school_id=? AND class_id=? AND status='active' AND id IN (${placeholders})`
+  ).bind(schoolId,assessment.class_id,...ids).all();
+  if (found.results.length !== ids.length) return c.json({ error: 'One or more students do not belong to this active class' }, 404);
+  await c.env.DB.batch(records.map(row => c.env.DB.prepare(
+    `INSERT INTO marks (school_id,assessment_id,student_id,score,entered_by,updated_at)
+     VALUES (?,?,?,?,?,datetime('now'))
+     ON CONFLICT(assessment_id,student_id) DO UPDATE SET score=excluded.score,entered_by=excluded.entered_by,updated_at=datetime('now')`
+  ).bind(schoolId,id,Number(row.studentId),Number(row.score),auth.id)));
+  await audit(c.env.DB, { schoolId, actorType: 'user', actorId: auth.id, action: 'academic.marks.save', entity: 'assessment', entityId: id, detail: { count: records.length }, ip: ip(c) });
+  return c.json({ saved: records.length, assessmentId: id });
+});
