@@ -677,3 +677,30 @@ test('MARKS: assessments and scores are tenant-scoped, validated and restricted 
   });
   assert.equal(teacherAssessment.status,201);
 });
+
+
+test('REPORT CARDS: weighted subject results generate and publish within the school', async () => {
+  const w=await world(), A=await seedAcademics(w.a.dir), B=await seedAcademics(w.b.dir);
+  const student=(await admit(w.a.dir,'Amina',A.classId)).json.id;
+  const subject=(await w.a.dir.post('/api/school/academic/subjects',{name:'English'})).json.id;
+  const assessment=(await w.a.dir.post('/api/school/academic/assessments',{
+    classId:A.classId,termId:A.termId,subjectId:subject,name:'End term',maxScore:100,weight:1
+  })).json.id;
+  assert.equal((await w.a.dir.post('/api/school/academic/assessments/'+assessment+'/marks',{records:[{studentId:student,score:85}]})).status,200);
+  const scale=await w.a.dir.post('/api/school/academic/grading-scales',{name:'School scale',bands:[
+    {minScore:80,maxScore:100,grade:'A',points:1,remark:'Excellent'},
+    {minScore:0,maxScore:79.99,grade:'B',points:2,remark:'Good'}
+  ]});
+  assert.equal(scale.status,201);
+  assert.equal((await w.a.dir.post('/api/school/academic/report-cards/generate',{classId:A.classId,termId:A.termId,scaleId:scale.json.id})).json.generated,1);
+  const list=await w.a.dir.get('/api/school/academic/report-cards?classId='+A.classId+'&termId='+A.termId);
+  assert.equal(list.status,200);
+  assert.equal(list.json.reportCards[0].summary.overallGrade,'A');
+  const cardId=list.json.reportCards[0].id;
+  assert.equal((await w.b.dir.post('/api/school/academic/report-cards/'+cardId+'/publish',{})).status,404);
+  assert.equal((await w.a.dir.post('/api/school/academic/report-cards/'+cardId+'/publish',{})).status,200);
+  assert.equal((await w.a.dir.get('/api/school/academic/report-cards?classId='+B.classId+'&termId='+A.termId)).status,404);
+  assert.equal((await w.a.dir.post('/api/school/academic/grading-scales',{name:'Bad scale',bands:[
+    {minScore:0,maxScore:60,grade:'C'},{minScore:50,maxScore:100,grade:'A'}
+  ]})).status,400);
+});
