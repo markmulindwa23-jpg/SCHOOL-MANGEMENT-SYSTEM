@@ -8,7 +8,8 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "db:migrate:local": "wrangler d1 migrations apply school-platform --local",
-    "db:migrate:remote": "wrangler d1 migrations apply school-platform --remote"
+    "db:migrate:remote": "wrangler d1 migrations apply school-platform --remote",
+    "db:backup": "node scripts/backup-db.mjs"
   },
   "dependencies": {
     "hono": "^4.13.23"
