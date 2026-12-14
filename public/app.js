@@ -458,9 +458,16 @@ async function openNotifications() {
       }
     }
   } catch (e) { items.push({ title: 'Could not load updates', detail: e.message, href: '' }); }
-  const content = items.length ? items.map(x => `<a class="notice-item" href="${x.href || '#'}"><b>${esc(x.title)}</b><span>${esc(x.detail)}</span></a>`).join('') : '<div class="notice-empty"><b>You are all caught up</b><span>There are no outstanding action items at the moment.</span></div>';
-  panel.innerHTML = `<div class="tool-panel-head"><b>Notifications</b><button type="button" class="icon-close" data-tool-close="notice-panel">×</button></div>${content}<p class="muted tool-footnote">These are live school action alerts, not push notifications. Refresh this panel to check again.</p><button type="button" class="btn alt" id="notice-refresh">Refresh</button>`;
-  const dot = $('#notice-dot'); if (dot) dot.hidden = !items.length;
+  let personal=[];
+  if(state.me.type==='school'){
+    try{personal=(await api('GET','/school/notifications')).notifications||[];}catch(e){items.push({title:'Personal notifications unavailable',detail:e.message,href:'#/announcements'});}
+  }
+  const actionContent=items.map(x => `<a class="notice-item" href="${x.href || '#'}"><b>${esc(x.title)}</b><span>${esc(x.detail)}</span></a>`).join('');
+  const personalContent=personal.map(n=>`<button type="button" class="notice-item" data-notification-id="${n.id}" style="text-align:left;width:100%;background:transparent;border:0"><b>${esc(n.title)}${n.read_at?'':' · New'}</b><span>${esc(n.body||'')} · ${esc(n.created_at)}</span></button>`).join('');
+  const content=actionContent+personalContent||'<div class="notice-empty"><b>You are all caught up</b><span>There are no outstanding action items at the moment.</span></div>';
+  panel.innerHTML = `<div class="tool-panel-head"><b>Notifications</b><button type="button" class="icon-close" data-tool-close="notice-panel">×</button></div>${content}<p class="muted tool-footnote">School messages are delivered to your account. Refresh to check for updates.</p><button type="button" class="btn alt" id="notice-refresh">Refresh</button>`;
+  const dot = $('#notice-dot'); if (dot) dot.hidden = !items.length&&!personal.some(n=>!n.read_at);
+  panel.querySelectorAll('[data-notification-id]').forEach(btn=>btn.addEventListener('click',async()=>{try{await api('POST','/school/notifications/'+btn.dataset.notificationId+'/read',{});await openNotifications();}catch(e){toast(e.message,true);}}));
   $('#notice-refresh')?.addEventListener('click', openNotifications);
 }
 async function openHelp() {
