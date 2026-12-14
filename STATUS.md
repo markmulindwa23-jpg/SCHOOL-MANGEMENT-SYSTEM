@@ -70,6 +70,14 @@ Implemented in the rebuild branch:
 
 The implementation is still being tested. Do not treat these modules as production-ready until the complete current branch passes CI, the new additive migrations are applied to a preview database and exercised, and phone/tablet checks are completed.
 
+### Specialist school staff roles (2026-12-14)
+- Added Librarian, Storekeeper, Accountant, Transport Officer, School Nurse / Matron, and Support Staff as distinct account roles.
+- Default access is least-privilege: Librarian gets library access; Storekeeper gets inventory access; Accountant gets read-only finance access; Transport Officer gets transport access; School Nurse / Matron gets basic student-record access; Support Staff receives no default access.
+- Existing Director, Headteacher, Deputy Headteacher, Bursar, Secretary, Teacher, Parent and Student roles remain.
+- The server-side role hierarchy and staff account UI include the new roles; Director can grant additional permissions deliberately.
+- Additive migration: 0015_specialist_staff_roles.sql.
+- CI run 49393365423 passed all 48 tests and Wrangler dry-run validation. Cloudflare publish job was skipped; production remains unchanged.
+
 ## Still required before release
 - Richer parent/teacher two-way messaging and automated WhatsApp Business integration; parents can already receive school announcements and notifications.
 - PDF file generation (current statements/receipts use browser printing); R2-backed file/photo uploads; password-reset/invite email delivery.
