@@ -36,7 +36,7 @@ function makeOperationId() {
   return 'op_' + (crypto.randomUUID ? crypto.randomUUID().replace(/-/g,'') : Date.now().toString(36)+Math.random().toString(36).slice(2));
 }
 async function queueOfflineWrite(method,path,body) {
-  const replaySafe = ['/finance/receipts','/finance/expenses','/finance/charges','/school/attendance/bulk'].includes(path) || /^\\/school\\/academic\\/assessments\\/\\d+\\/marks$/.test(path);
+  const replaySafe = ['/finance/receipts','/finance/expenses','/finance/charges','/school/attendance/bulk'].includes(path) || (path.startsWith('/school/academic/assessments/') && path.endsWith('/marks'));
   if (!state.me || state.me.type !== 'school' || method !== 'POST' || !replaySafe) return null;
   const operationId = body?._operationId || makeOperationId();
   const payload = { ...(body || {}), _operationId: operationId };
