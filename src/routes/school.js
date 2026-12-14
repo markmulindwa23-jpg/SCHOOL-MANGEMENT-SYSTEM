@@ -603,3 +603,107 @@ school.post('/academic/assessments/:id/marks', need('marks.write'), async (c) =>
   await audit(c.env.DB, { schoolId, actorType: 'user', actorId: auth.id, action: 'academic.marks.save', entity: 'assessment', entityId: id, detail: { count: records.length }, ip: ip(c) });
   return c.json({ saved: records.length, assessmentId: id });
 });
+
+
+// ---- Grading scales and report cards ----
+school.get('/academic/grading-scales', need('academics.read'), async (c) => {
+  const { results: scales } = await c.env.DB.prepare(
+    'SELECT id,name FROM grading_scales WHERE school_id=? ORDER BY name'
+  ).bind(sid(c)).all();
+  const { results: bands } = await c.env.DB.prepare(
+    'SELECT id,scale_id,min_score,max_score,grade,points,remark FROM grade_bands WHERE school_id=? ORDER BY scale_id,min_score DESC'
+  ).bind(sid(c)).all();
+  return c.json({ scales: scales.map(scale => ({ ...scale, bands: bands.filter(b => b.scale_id === scale.id) })) });
+});
+school.post('/academic/grading-scales', need('school.manage'), async (c) => {
+  const b=await c.req.json().catch(()=>({})), name=str(b.name,80), bands=b.bands;
+  if(!name || !Array.isArray(bands) || !bands.length || bands.length>20) return c.json({error:'Enter a grading scale name and 1–20 grade bands'},400);
+  const normalized=[];
+  for(const band of bands){
+    const min=Number(band.minScore), max=Number(band.maxScore), grade=str(band.grade,8), points=band.points==null?null:Number(band.points), remark=band.remark==null?null:str(band.remark,120);
+    if(!Number.isFinite(min)||!Number.isFinite(max)||min<0||max>100||min>max||!grade||(points!==null&&(!Number.isFinite(points)||points<0||points>100))||(band.remark!=null&&!remark)) return c.json({error:'Each grade band needs a valid 0–100 range, grade and optional points/remark'},400);
+    normalized.push({min,max,grade,points,remark});
+  }
+  normalized.sort((a,b)=>a.min-b.min);
+  for(let i=1;i<normalized.length;i++) if(normalized[i].min<=normalized[i-1].max) return c.json({error:'Grade ranges cannot overlap'},400);
+  try{
+    const r=await c.env.DB.prepare('INSERT INTO grading_scales (school_id,name) VALUES (?,?)').bind(sid(c),name).run();
+    await c.env.DB.batch(normalized.map(x=>c.env.DB.prepare('INSERT INTO grade_bands (school_id,scale_id,min_score,max_score,grade,points,remark) VALUES (?,?,?,?,?,?,?)').bind(sid(c),r.meta.last_row_id,x.min,x.max,x.grade,x.points,x.remark)));
+    await audit(c.env.DB,{schoolId:sid(c),actorType:'user',actorId:c.get('auth').id,action:'academic.grading_scale.create',entity:'grading_scale',entityId:r.meta.last_row_id,detail:{name,bands:normalized.length},ip:ip(c)});
+    return c.json({id:r.meta.last_row_id},201);
+  }catch{return c.json({error:'That grading scale already exists or could not be saved'},409);}
+});
+school.get('/academic/report-cards', need('academics.read'), async (c) => {
+  const classId=Number(c.req.query('classId')),termId=Number(c.req.query('termId'));
+  if(!Number.isInteger(classId)||classId<=0||!Number.isInteger(termId)||termId<=0) return c.json({error:'Choose a class and term'},400);
+  const cls=await c.env.DB.prepare('SELECT id FROM classes WHERE id=? AND school_id=?').bind(classId,sid(c)).first();
+  const term=await c.env.DB.prepare('SELECT id,name FROM academic_terms WHERE id=? AND school_id=?').bind(termId,sid(c)).first();
+  if(!cls||!term) return c.json({error:'Class or term not found'},404);
+  const {results}=await c.env.DB.prepare(
+    `SELECT r.id,r.student_id,r.published,r.teacher_comment,r.head_comment,r.summary_json,
+      s.admission_no,s.first_name,s.last_name
+     FROM report_cards r JOIN students s ON s.school_id=r.school_id AND s.id=r.student_id
+     WHERE r.school_id=? AND r.term_id=? AND s.class_id=? ORDER BY s.first_name,s.last_name`
+  ).bind(sid(c),termId,classId).all();
+  return c.json({term,reportCards:results.map(r=>({...r,summary:JSON.parse(r.summary_json)}))});
+});
+school.post('/academic/report-cards/generate', need('reports.publish'), async (c) => {
+  const b=await c.req.json().catch(()=>({})), schoolId=sid(c), classId=Number(b.classId), termId=Number(b.termId), scaleId=Number(b.scaleId);
+  if(![classId,termId,scaleId].every(n=>Number.isInteger(n)&&n>0)) return c.json({error:'Choose a class, term and grading scale'},400);
+  const [cls,term,scale]=await Promise.all([
+    c.env.DB.prepare('SELECT id,name,stream FROM classes WHERE id=? AND school_id=?').bind(classId,schoolId).first(),
+    c.env.DB.prepare('SELECT id,name FROM academic_terms WHERE id=? AND school_id=?').bind(termId,schoolId).first(),
+    c.env.DB.prepare('SELECT id,name FROM grading_scales WHERE id=? AND school_id=?').bind(scaleId,schoolId).first()
+  ]);
+  if(!cls||!term||!scale) return c.json({error:'Class, term or grading scale not found'},404);
+  const {results:students}=await c.env.DB.prepare("SELECT id,admission_no,first_name,last_name FROM students WHERE school_id=? AND class_id=? AND status='active' ORDER BY first_name,last_name").bind(schoolId,classId).all();
+  const {results:bands}=await c.env.DB.prepare('SELECT min_score,max_score,grade,points,remark FROM grade_bands WHERE school_id=? AND scale_id=? ORDER BY min_score DESC').bind(schoolId,scaleId).all();
+  if(!bands.length) return c.json({error:'Add grade bands to this scale before generating reports'},400);
+  let generated=0;
+  for(const student of students){
+    const {results:subjects}=await c.env.DB.prepare(
+      `SELECT sub.id AS subjectId,sub.name AS subjectName,
+        SUM((m.score/a.max_score)*100*a.weight)/SUM(a.weight) AS average
+       FROM marks m JOIN assessments a ON a.school_id=m.school_id AND a.id=m.assessment_id
+       JOIN subjects sub ON sub.school_id=a.school_id AND sub.id=a.subject_id
+       WHERE m.school_id=? AND m.student_id=? AND a.class_id=? AND a.term_id=?
+       GROUP BY sub.id,sub.name ORDER BY sub.name`
+    ).bind(schoolId,student.id,classId,termId).all();
+    const rows=subjects.map(x=>{
+      const average=Number(Number(x.average).toFixed(2)), band=bands.find(g=>average>=g.min_score&&average<=g.max_score);
+      return {...x,average,grade:band?.grade||'—',points:band?.points??null,remark:band?.remark||''};
+    });
+    const total=rows.length?rows.reduce((n,x)=>n+x.average,0)/rows.length:null;
+    const overall=total===null?null:bands.find(g=>total>=g.min_score&&total<=g.max_score);
+    const summary={student:{admissionNo:student.admission_no,name:[student.first_name,student.last_name].join(' ')},class:cls,term,gradingScale:scale,subjects:rows,overallAverage:total===null?null:Number(total.toFixed(2)),overallGrade:overall?.grade||'—',overallRemark:overall?.remark||''};
+    await c.env.DB.prepare(
+      `INSERT INTO report_cards (school_id,student_id,term_id,summary_json,published)
+       VALUES (?,?,?,?,0)
+       ON CONFLICT(school_id,student_id,term_id) DO UPDATE SET summary_json=excluded.summary_json,published=0`
+    ).bind(schoolId,student.id,termId,JSON.stringify(summary)).run();
+    generated++;
+  }
+  await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'academic.report_cards.generate',entity:'class',entityId:classId,detail:{termId,scaleId,count:generated},ip:ip(c)});
+  return c.json({generated,classId,termId});
+});
+school.post('/academic/report-cards/:id/publish', need('reports.publish'), async (c) => {
+  const id=Number(c.req.param('id')), schoolId=sid(c);
+  const row=await c.env.DB.prepare('SELECT id,student_id,term_id FROM report_cards WHERE id=? AND school_id=?').bind(id,schoolId).first();
+  if(!row) return c.json({error:'Report card not found'},404);
+  await c.env.DB.prepare('UPDATE report_cards SET published=1 WHERE id=? AND school_id=?').bind(id,schoolId).run();
+  await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'academic.report_card.publish',entity:'report_card',entityId:id,detail:{studentId:row.student_id,termId:row.term_id},ip:ip(c)});
+  return c.json({ok:true});
+});
+school.get('/family/children/:id/report-cards', need('portal.family'), async (c) => {
+  const studentId=Number(c.req.param('id'));
+  const own=await c.env.DB.prepare('SELECT 1 FROM parents p JOIN student_parents sp ON sp.school_id=p.school_id AND sp.parent_id=p.id WHERE p.school_id=? AND p.user_id=? AND sp.student_id=?')
+    .bind(sid(c),c.get('auth').id,studentId).first();
+  if(!own) return c.json({error:'Student not found'},404);
+  const {results}=await c.env.DB.prepare(
+    `SELECT r.id,r.term_id,r.summary_json,r.teacher_comment,r.head_comment,t.name AS term_name,y.name AS year_name
+     FROM report_cards r JOIN academic_terms t ON t.school_id=r.school_id AND t.id=r.term_id
+     JOIN academic_years y ON y.school_id=t.school_id AND y.id=t.academic_year_id
+     WHERE r.school_id=? AND r.student_id=? AND r.published=1 ORDER BY t.starts_on DESC`
+  ).bind(sid(c),studentId).all();
+  return c.json({reportCards:results.map(r=>({...r,summary:JSON.parse(r.summary_json)}))});
+});
