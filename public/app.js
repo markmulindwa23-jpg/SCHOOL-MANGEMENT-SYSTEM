@@ -1528,9 +1528,9 @@ async function staffPage() {
 
 async function familyPage() {
   const { children } = await api('GET', '/school/family/children');
-  shell(pageHead('My children', 'Fee balances for the children linked to your account.') +
-    (children.length ? table([{ h: 'Admission no.' }, { h: 'Name' }, { h: 'Class' }, { h: 'Balance owed', r: 1 }, { h: '' }],
-      children.map((c) => `<tr><td>${esc(c.admission_no)}</td><td>${esc(c.first_name)} ${esc(c.last_name)}</td><td>${esc(c.class_name || '')}</td><td class="r">${money(c.balance_minor)}</td><td><button class="btn alt" data-l="${c.id}" data-n="${esc(c.first_name)}">View ledger</button></td></tr>`))
+  shell(pageHead('My children', 'View linked children, fee balances and published school reports.') +
+    (children.length ? table([{ h: 'Admission no.' }, { h: 'Name' }, { h: 'Class' }, { h: 'Balance owed', r: 1 }, { h: 'Records' }],
+      children.map((c) => `<tr><td>${esc(c.admission_no)}</td><td>${esc(c.first_name)} ${esc(c.last_name)}</td><td>${esc(c.class_name || '')}</td><td class="r">${money(c.balance_minor)}</td><td><button class="btn alt" data-l="${c.id}" data-n="${esc(c.first_name)}">Fee ledger</button> <button class="btn alt" data-report-child="${c.id}" data-n="${esc(c.first_name)}">Report cards</button></td></tr>`))
       : `<div class="panel">${empty('No children linked', 'Ask the school office to link your account to your children.')}</div>`));
   document.querySelectorAll('[data-l]').forEach((b) => b.addEventListener('click', async () => {
     try {
@@ -1538,6 +1538,13 @@ async function familyPage() {
       dialog(b.dataset.n + ': fee ledger', table([{ h: 'Date' }, { h: 'Description' }, { h: 'Amount', r: 1 }, { h: 'Balance', r: 1 }], l.entries.map((e) => `<tr><td>${day(e.created_at)}</td><td>${esc(e.description || e.entry_type)}</td><td class="r">${Number(e.amount_minor).toLocaleString('en-US')}</td><td class="r">${Number(e.running_balance_minor).toLocaleString('en-US')}</td></tr>`),
         `<tfoot><tr><td colspan="3">Balance owed</td><td class="r">${money(l.balanceMinor)}</td></tr></tfoot>`) + '<div class="foot"><button class="btn" data-close>Close</button></div>', { wide: true });
     } catch (e) { fail(e); }
+  }));
+  document.querySelectorAll('[data-report-child]').forEach((b) => b.addEventListener('click', async () => {
+    try {
+      const {reportCards}=await api('GET',`/school/family/children/${b.dataset.reportChild}/report-cards`);
+      const html=reportCards.length?reportCards.map(r=>`<section class="panel"><h3>${esc(r.year_name)} · ${esc(r.term_name)}</h3><p><b>Overall:</b> ${esc(r.summary.overallAverage===null?'Not graded':r.summary.overallAverage+'%')} · <b>Grade:</b> ${esc(r.summary.overallGrade||'—')}</p>${table([{h:'Subject'},{h:'Average',r:1},{h:'Grade'},{h:'Remark'}],r.summary.subjects.map(s=>`<tr><td>${esc(s.subjectName)}</td><td class="r">${esc(s.average+'%')}</td><td>${esc(s.grade)}</td><td>${esc(s.remark)}</td></tr>`))}<p>${esc(r.teacher_comment||'')}</p><p>${esc(r.head_comment||'')}</p></section>`).join(''):'<p class="muted">No report cards have been published yet.</p>';
+      dialog(b.dataset.n+': published report cards',html+'<div class="foot"><button class="btn" data-close>Close</button></div>',{wide:true});
+    }catch(e){fail(e);}
   }));
 }
 
