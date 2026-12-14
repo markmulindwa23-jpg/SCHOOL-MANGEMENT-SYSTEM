@@ -37,6 +37,29 @@ export default {
       env.DB.prepare(`UPDATE schools SET status='suspended' WHERE status IN ('trial','active') AND id IN
         (SELECT school_id FROM subscriptions s WHERE s.id=(SELECT MAX(id) FROM subscriptions WHERE school_id=s.school_id) AND s.status='expired')`),
     ]);
+    // Notify each school's active Director once per subscription expiry date.
+    // The unique dedupe key makes retries of this daily cron safe.
+    await env.DB.prepare(`
+      INSERT OR IGNORE INTO notifications (school_id,user_id,title,body,dedupe_key)
+      SELECT s.school_id,u.id,'Subscription renewal due',
+        'Your school subscription expires on '||s.expires_on||'. Please contact the platform team to renew before access is interrupted.',
+        'subscription-expiry:'||s.id||':'||s.expires_on
+      FROM subscriptions s
+      JOIN users u ON u.school_id=s.school_id AND u.status='active'
+      JOIN roles r ON r.id=u.role_id AND r.code='director'
+      WHERE s.status IN ('trial','active')
+        AND s.expires_on BETWEEN date('now') AND date('now','+14 days')
+    `).run();
+    await env.DB.prepare(`
+      INSERT OR IGNORE INTO notifications (school_id,user_id,title,body,dedupe_key)
+      SELECT s.school_id,u.id,'Subscription in grace period',
+        'Your school subscription has expired. Please contact the platform team to renew during the grace period.',
+        'subscription-grace:'||s.id||':'||s.expires_on
+      FROM subscriptions s
+      JOIN users u ON u.school_id=s.school_id AND u.status='active'
+      JOIN roles r ON r.id=u.role_id AND r.code='director'
+      WHERE s.status='grace'
+    `).run();
   },
 };
 export { app };
