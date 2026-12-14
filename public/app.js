@@ -759,8 +759,11 @@ function loginPage() {
       state.csrf = r.csrfToken;
       await boot(++bootGeneration);
       if (!state.me) { const failure = state.sessionCheckError; throw new Error('Your password was accepted, but the server did not confirm the sign-in session' + (failure?.status ? ' (HTTP ' + failure.status + ')' : '') + (failure?.message ? ': ' + failure.message : '. Please try again.')); }
+      // Always open the Director/staff workspace at the dashboard after a successful sign-in.
+      // Calling render explicitly also handles the case where the browser hash is already '#/'.
       location.hash = '#/';
-      if (r.mustChangePassword) { await render(); changePasswordDialog(true); }
+      await render();
+      if (r.mustChangePassword) changePasswordDialog(true);
     } catch (err) { $('#err').textContent = err.message || 'Sign-in could not be completed. Please try again.'; }
   });
 }
@@ -771,7 +774,7 @@ function platformLoginPage() {
       <button class="btn wide" type="submit">Login</button><p class="err" id="err" role="alert"></p></form>`, '<div class="links"><a href="#/login">Back to school sign in</a></div>');
   $('#plogin').addEventListener('submit', async (e) => {
     e.preventDefault();
-    try { const r = await api('POST', '/auth/platform/login', formData(e.target)); state.csrf = r.csrfToken; await boot(++bootGeneration); if (!state.me) throw new Error('Your password was accepted, but the sign-in session could not be confirmed. Please refresh and try again.'); location.hash = '#/'; }
+    try { const r = await api('POST', '/auth/platform/login', formData(e.target)); state.csrf = r.csrfToken; await boot(++bootGeneration); if (!state.me) throw new Error('Your password was accepted, but the sign-in session could not be confirmed. Please refresh and try again.'); location.hash = '#/'; await render(); }
     catch (err) { $('#err').textContent = err.message; }
   });
 }
