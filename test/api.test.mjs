@@ -575,3 +575,59 @@ test('HELP ASSISTANT: uses the configured AI binding without exposing school rec
   assert.match(seenMessages[0].content, /no access to private student/);
   assert.equal((await w.a.dir.post('/api/school/support/assistant', { message: 'x'.repeat(1001) })).status, 400);
 });
+
+
+test('ATTENDANCE: daily registers are tenant-scoped, validated, repeatable and teacher-assignment restricted', async () => {
+  const w = await world(), A = await seedAcademics(w.a.dir), B = await seedAcademics(w.b.dir);
+  const one = (await admit(w.a.dir, 'Amina', A.classId)).json.id;
+  const two = (await admit(w.a.dir, 'Brian', A.classId)).json.id;
+  const otherSchoolStudent = (await admit(w.b.dir, 'Beatrice', B.classId)).json.id;
+  const day = '2026-12-14';
+
+  assert.equal((await w.a.dir.get('/api/school/attendance?classId='+A.classId+'&day='+day)).status, 200);
+  const empty = await w.a.dir.get('/api/school/attendance?classId='+A.classId+'&day='+day);
+  assert.equal(empty.json.students.length, 2);
+  assert.ok(empty.json.students.every(x => x.status === null));
+  assert.equal((await w.a.dir.get('/api/school/attendance?classId='+B.classId+'&day='+day)).status, 404);
+  assert.equal((await w.a.dir.get('/api/school/attendance?classId='+A.classId+'&day=14-12-2026')).status, 400);
+
+  const saved = await w.a.dir.post('/api/school/attendance/bulk', {
+    classId: A.classId, day,
+    records: [{studentId:one,status:'present'},{studentId:two,status:'late'}]
+  });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.json.saved, 2);
+  const duplicate = await w.a.dir.post('/api/school/attendance/bulk', {
+    classId: A.classId, day,
+    records: [{studentId:one,status:'absent'},{studentId:two,status:'excused'}]
+  });
+  assert.equal(duplicate.status, 200);
+  assert.equal(w.env.sqlite.prepare('SELECT COUNT(*) c FROM attendance WHERE school_id=? AND day=?').get(w.a.id,day).c, 2);
+  assert.equal(w.env.sqlite.prepare('SELECT status FROM attendance WHERE school_id=? AND student_id=? AND day=?').get(w.a.id,one,day).status, 'absent');
+
+  assert.equal((await w.a.dir.post('/api/school/attendance/bulk', {
+    classId:A.classId,day,records:[{studentId:otherSchoolStudent,status:'present'}]
+  })).status, 404);
+  assert.equal((await w.a.dir.post('/api/school/attendance/bulk', {
+    classId:A.classId,day,records:[{studentId:one,status:'unknown'}]
+  })).status, 400);
+  assert.equal((await w.a.dir.post('/api/school/attendance/bulk', {
+    classId:A.classId,day,records:[{studentId:one,status:'present'},{studentId:one,status:'late'}]
+  })).status, 400);
+  assert.equal((await w.b.dir.get('/api/school/attendance?classId='+A.classId+'&day='+day)).status, 404);
+
+  assert.equal((await w.a.dir.post('/api/school/users', {
+    username:'teacherattendance',fullName:'Teacher Attendance',role:'teacher',password:PW
+  })).status,201);
+  const teacher=client(w.env); await teacher.login(w.a.code,'teacherattendance');
+  assert.equal((await teacher.post('/api/school/attendance/bulk',{
+    classId:A.classId,day,records:[{studentId:one,status:'present'}]
+  })).status,403);
+  const teacherId=w.env.sqlite.prepare("SELECT id FROM users WHERE school_id=? AND username='teacherattendance'").get(w.a.id).id;
+  w.env.sqlite.prepare('INSERT INTO teacher_assignments (school_id,teacher_user_id,class_id,is_class_teacher) VALUES (?,?,?,1)')
+    .run(w.a.id,teacherId,A.classId);
+  assert.equal((await teacher.post('/api/school/attendance/bulk',{
+    classId:A.classId,day,records:[{studentId:one,status:'present'}]
+  })).status,200);
+  assert.equal((await teacher.get('/api/school/attendance?classId='+B.classId+'&day='+day)).status,404);
+});
