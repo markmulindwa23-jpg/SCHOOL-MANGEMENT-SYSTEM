@@ -1843,7 +1843,7 @@ async function marksPage() {
         ev.preventDefault();const records=[...host.querySelectorAll('[data-mark-student]')].filter(x=>x.value!=='').map(x=>({studentId:Number(x.dataset.markStudent),score:Number(x.value)}));
         if(!records.length){$('#marks-error').textContent='Enter at least one score.';return;}
         const btn=host.querySelector('button[type=submit]');btn.disabled=true;
-        try{const r=await api('POST','/school/academic/assessments/'+encodeURIComponent(id)+'/marks',{records});toast('Saved marks for '+r.saved+' students.');}
+        try{const r=await api('POST','/school/academic/assessments/'+encodeURIComponent(id)+'/marks',{records});if(r.queued)toast('Marks saved on this device and will sync when you reconnect.');else toast('Saved marks for '+r.saved+' students.');}
         catch(err){$('#marks-error').textContent=err.message;}finally{btn.disabled=false;}
       });
     }catch(err){host.innerHTML='<p class="err" role="alert">'+esc(err.message)+'</p>';}
