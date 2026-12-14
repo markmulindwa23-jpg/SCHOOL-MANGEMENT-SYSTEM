@@ -807,10 +807,12 @@ school.post('/timetable', need('timetable.manage'), async (c) => {
      AND starts_at<? AND ends_at>? LIMIT 1`
   ).bind(schoolId,weekday,classId,teacherId,teacherId,end,start).first();
   if(conflict) return c.json({error:'This lesson overlaps another lesson for the class or teacher'},409);
-  const r=await c.env.DB.prepare('INSERT INTO timetable_entries (school_id,class_id,subject_id,teacher_user_id,weekday,starts_at,ends_at,room,term_id,created_by) VALUES (?,?,?,?,?,?,?,?,?,?)')
-    .bind(schoolId,classId,subjectId,teacherId,weekday,start,end,room||null,termId,c.get('auth').id).run();
-  await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'timetable.entry.create',entity:'timetable_entry',entityId:r.meta.last_row_id,detail:{classId,subjectId,teacherId,weekday,start,end},ip:ip(c)});
-  return c.json({id:r.meta.last_row_id},201);
+  try{
+    const r=await c.env.DB.prepare('INSERT INTO timetable_entries (school_id,class_id,subject_id,teacher_user_id,weekday,starts_at,ends_at,room,term_id,created_by) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .bind(schoolId,classId,subjectId,teacherId,weekday,start,end,room||null,termId,c.get('auth').id).run();
+    await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'timetable.entry.create',entity:'timetable_entry',entityId:r.meta.last_row_id,detail:{classId,subjectId,teacherId,weekday,start,end},ip:ip(c)});
+    return c.json({id:r.meta.last_row_id},201);
+  }catch{return c.json({error:'This lesson overlaps another lesson for the class or teacher'},409);}
 });
 school.delete('/timetable/:id', need('timetable.manage'), async (c) => {
   const id=Number(c.req.param('id')),schoolId=sid(c);
