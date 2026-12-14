@@ -639,7 +639,7 @@ function initUi() {
 /* ---------- navigation ---------- */
 const schoolNav = () => [
   { h: 'Overview' }, { to: '/', label: 'Dashboard', i: 'grid' }, { to: '/calculator', label: 'Calculator', i: 'calculator' },
-  { h: 'People' }, { to: '/students', label: 'Students', p: 'students.read', i: 'users' }, { to: '/attendance', label: 'Daily attendance', p: 'academics.read', i: 'check' }, { to: '/marks', label: 'Marks and assessments', p: 'academics.read', i: 'chart' }, { to: '/reports', label: 'Report cards', p: 'academics.read', i: 'file' }, { to: '/teacher-assignments', label: 'Teaching assignments', p: 'users.manage', i: 'clipboard' }, { to: '/family', label: 'My children', p: 'portal.family', i: 'heart' },
+  { h: 'People' }, { to: '/students', label: 'Students', p: 'students.read', i: 'users' }, { to: '/attendance', label: 'Daily attendance', p: 'academics.read', i: 'check' }, { to: '/marks', label: 'Marks and assessments', p: 'academics.read', i: 'chart' }, { to: '/reports', label: 'Report cards', p: 'academics.read', i: 'file' }, { to: '/teacher-assignments', label: 'Teaching assignments', p: 'users.manage', i: 'clipboard' }, { to: '/timetable', label: 'Class timetable', p: 'academics.read', i: 'calendar' }, { to: '/family', label: 'My children', p: 'portal.family', i: 'heart' },
   { h: 'Fees' }, { to: '/receipts/new', label: 'New receipt', p: 'finance.receipt', i: 'plus' }, { to: '/receipts', label: 'Receipts', p: 'finance.read', i: 'receipt' },
   { to: '/charges', label: 'Charge fees', p: 'finance.journal', i: 'cash' }, { to: '/outstanding', label: 'Outstanding balances', p: 'finance.read', i: 'list' },
   { h: 'Books' }, { to: '/cashbook', label: 'Cashbook', p: 'finance.read', i: 'book' }, { to: '/expenses', label: 'Expenses', p: 'finance.read', i: 'out' }, { to: '/trial-balance', label: 'Trial balance', p: 'finance.read', i: 'scale' }, { to: '/statements', label: 'Financial statements', p: 'finance.read', i: 'chart' },
@@ -1919,10 +1919,44 @@ async function teacherAssignmentsPage() {
     catch(err){fail(err);}
   }));
 }
+async function timetablePage() {
+  const [{classes},{subjects},{entries}] = await Promise.all([
+    api('GET','/school/classes'),api('GET','/school/academic/subjects'),api('GET','/school/timetable')
+  ]);
+  const users = can('timetable.manage') ? (await api('GET','/school/users')).users || [] : [];
+  const teachers = users.filter(u=>u.role==='teacher'&&u.status==='active');
+  const days=['','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+  const opts=(rows,val,label)=>rows.map(x=>'<option value="'+esc(x[val])+'">'+esc(label(x))+'</option>').join('');
+  const form = can('timetable.manage') && classes.length && subjects.length
+    ? '<section class="panel"><h2>Add a lesson</h2><form id="timetable-form" class="grid">'+
+      '<div class="field"><label>Class</label><select name="classId" required>'+opts(classes,'id',x=>x.name+(x.stream?' · '+x.stream:''))+'</select></div>'+
+      '<div class="field"><label>Subject</label><select name="subjectId" required>'+opts(subjects,'id',x=>x.name)+'</select></div>'+
+      '<div class="field"><label>Teacher</label><select name="teacherUserId"><option value="">Not assigned</option>'+opts(teachers,'id',x=>x.full_name)+'</select></div>'+
+      '<div class="field"><label>Day</label><select name="weekday" required>'+days.slice(1).map((d,i)=>'<option value="'+(i+1)+'">'+d+'</option>').join('')+'</select></div>'+
+      '<div class="field"><label>Starts</label><input name="startsAt" type="time" required></div>'+
+      '<div class="field"><label>Ends</label><input name="endsAt" type="time" required></div>'+
+      '<div class="field"><label>Room</label><input name="room" maxlength="80" placeholder="e.g. Room 4"></div>'+
+      '<button class="btn" type="submit">Save lesson</button><p class="err" id="timetable-error" role="alert"></p></form></section>'
+    : '';
+  const rows = entries.map(e=>'<tr><td>'+days[e.weekday]+'</td><td>'+esc(e.starts_at)+'–'+esc(e.ends_at)+'</td><td>'+esc(e.class_name+(e.stream?' · '+e.stream:''))+'</td><td>'+esc(e.subject_name)+'</td><td>'+esc(e.teacher_name||'Unassigned')+'</td><td>'+esc(e.room||'—')+'</td>'+(can('timetable.manage')?'<td><button class="btn danger small" data-timetable-delete="'+e.id+'">Remove</button></td>':'')+'</tr>').join('');
+  shell(pageHead('Class timetable','Weekly lesson schedules, with class and teacher clash protection.')+
+    form+'<section class="panel"><h2>Weekly timetable</h2>'+
+    (entries.length?table([{h:'Day'},{h:'Time'},{h:'Class'},{h:'Subject'},{h:'Teacher'},{h:'Room'},...(can('timetable.manage')?[{h:''}]:[])],rows):empty('No lessons scheduled','Add lessons to build the weekly timetable.'))+'</section>');
+  const formEl=$('#timetable-form');
+  if(formEl) formEl.addEventListener('submit',async e=>{
+    e.preventDefault();const b=Object.fromEntries(new FormData(formEl).entries());
+    try{await api('POST','/school/timetable',b);toast('Lesson saved');await timetablePage();}
+    catch(err){const el=$('#timetable-error');if(el)el.textContent=err.message;else fail(err);}
+  });
+  document.querySelectorAll('[data-timetable-delete]').forEach(btn=>btn.addEventListener('click',async()=>{
+    if(!confirm('Remove this lesson from the timetable?'))return;
+    try{await api('DELETE','/school/timetable/'+btn.dataset.timetableDelete);toast('Lesson removed');await timetablePage();}catch(e){fail(e);}
+  }));
+}
 const schoolRoutes = { '/': dashboard, '/students': studentsPage, '/receipts': receiptsPage, '/receipts/new': newReceiptPage, '/charges': chargesPage, '/outstanding': outstandingPage,
-  '/cashbook': cashbookPage, '/trial-balance': trialBalancePage, '/setup': setupPage, '/staff': staffPage, '/family': familyPage, '/appearance': appearancePage, '/expenses': expensesPage, '/statements': statementsPage, '/calculator': calculatorPage, '/attendance': attendancePage, '/marks': marksPage, '/reports': reportCardsPage, '/teacher-assignments': teacherAssignmentsPage };
+  '/cashbook': cashbookPage, '/trial-balance': trialBalancePage, '/setup': setupPage, '/staff': staffPage, '/family': familyPage, '/appearance': appearancePage, '/expenses': expensesPage, '/statements': statementsPage, '/calculator': calculatorPage, '/attendance': attendancePage, '/marks': marksPage, '/reports': reportCardsPage, '/teacher-assignments': teacherAssignmentsPage, '/timetable': timetablePage };
 const needFor = { '/students': 'students.read', '/receipts': 'finance.read', '/receipts/new': 'finance.receipt', '/charges': 'finance.journal', '/outstanding': 'finance.read', '/cashbook': 'finance.read',
-  '/trial-balance': 'finance.read', '/expenses': 'finance.read', '/statements': 'finance.read', '/attendance': 'academics.read', '/marks': 'academics.read', '/reports': 'academics.read', '/teacher-assignments': 'users.manage', '/setup': 'school.manage', '/appearance': 'school.manage', '/staff': 'users.manage', '/family': 'portal.family' };
+  '/trial-balance': 'finance.read', '/expenses': 'finance.read', '/statements': 'finance.read', '/attendance': 'academics.read', '/marks': 'academics.read', '/reports': 'academics.read', '/teacher-assignments': 'users.manage', '/timetable': 'academics.read', '/setup': 'school.manage', '/appearance': 'school.manage', '/staff': 'users.manage', '/family': 'portal.family' };
 const platformRoutes = { '/': platformOverview, '/calculator': calculatorPage, '/schools': schoolsPage, '/plans': plansPage, '/activity': activityPage, '/appearance': appearancePage };
 
 // Page loads run one at a time, so a slow earlier page can never land on top of a newer one.
