@@ -758,3 +758,23 @@ test('LIBRARY, INVENTORY AND TRANSPORT: stock, circulation and vehicle capacity 
   assert.equal((await w.b.dir.post('/api/school/transport/assignments',{studentId:student,routeId:route.json.id,startsOn:'2026-03-01'})).status,404);
   assert.equal((await w.a.dir.get('/api/school/transport/assignments')).json.assignments.length,1);
 });
+
+
+test('ANNOUNCEMENTS AND NOTIFICATIONS: audience filtering and per-user read state are enforced', async () => {
+  const w=await world();
+  const parentCreate=await w.a.dir.post('/api/school/users',{username:'parentnotice',fullName:'Parent Notice',role:'parent',password:PW});
+  assert.equal(parentCreate.status,201);
+  const parent=client(w.env);assert.equal((await parent.login(w.a.code,'parentnotice')).status,200);
+  const created=await w.a.dir.post('/api/school/announcements',{title:'Parents meeting',body:'Meeting is on Friday.',audience:'parents'});
+  assert.equal(created.status,201);
+  assert.equal((await w.a.dir.get('/api/school/announcements')).json.announcements.length,0);
+  const parentAnnouncements=await parent.get('/api/school/announcements');
+  assert.equal(parentAnnouncements.json.announcements.length,1);
+  const inbox=await parent.get('/api/school/notifications');
+  assert.equal(inbox.json.unread,1);
+  const noticeId=inbox.json.notifications[0].id;
+  assert.equal((await parent.post('/api/school/notifications/'+noticeId+'/read',{})).status,200);
+  assert.equal((await parent.get('/api/school/notifications')).json.unread,0);
+  assert.equal((await w.b.dir.get('/api/school/announcements')).json.announcements.length,0);
+  assert.equal((await w.b.dir.get('/api/school/notifications')).json.notifications.length,0);
+});
