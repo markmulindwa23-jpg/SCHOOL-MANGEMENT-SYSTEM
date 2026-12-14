@@ -639,7 +639,7 @@ function initUi() {
 /* ---------- navigation ---------- */
 const schoolNav = () => [
   { h: 'Overview' }, { to: '/', label: 'Dashboard', i: 'grid' }, { to: '/calculator', label: 'Calculator', i: 'calculator' },
-  { h: 'People' }, { to: '/students', label: 'Students', p: 'students.read', i: 'users' }, { to: '/attendance', label: 'Daily attendance', p: 'academics.read', i: 'check' }, { to: '/marks', label: 'Marks and assessments', p: 'academics.read', i: 'chart' }, { to: '/family', label: 'My children', p: 'portal.family', i: 'heart' },
+  { h: 'People' }, { to: '/students', label: 'Students', p: 'students.read', i: 'users' }, { to: '/attendance', label: 'Daily attendance', p: 'academics.read', i: 'check' }, { to: '/marks', label: 'Marks and assessments', p: 'academics.read', i: 'chart' }, { to: '/reports', label: 'Report cards', p: 'academics.read', i: 'file' }, { to: '/family', label: 'My children', p: 'portal.family', i: 'heart' },
   { h: 'Fees' }, { to: '/receipts/new', label: 'New receipt', p: 'finance.receipt', i: 'plus' }, { to: '/receipts', label: 'Receipts', p: 'finance.read', i: 'receipt' },
   { to: '/charges', label: 'Charge fees', p: 'finance.journal', i: 'cash' }, { to: '/outstanding', label: 'Outstanding balances', p: 'finance.read', i: 'list' },
   { h: 'Books' }, { to: '/cashbook', label: 'Cashbook', p: 'finance.read', i: 'book' }, { to: '/expenses', label: 'Expenses', p: 'finance.read', i: 'out' }, { to: '/trial-balance', label: 'Trial balance', p: 'finance.read', i: 'scale' }, { to: '/statements', label: 'Financial statements', p: 'finance.read', i: 'chart' },
@@ -1835,10 +1835,61 @@ async function marksPage() {
   };
   await load();
 }
+async function reportCardsPage() {
+  const [{classes},{terms},{scales}]=await Promise.all([
+    api('GET','/school/classes'),api('GET','/school/academic/terms'),api('GET','/school/academic/grading-scales')
+  ]);
+  const q=query(), classId=q.get('classId')||String(classes[0]?.id||''), termId=q.get('termId')||String(terms.find(t=>t.is_current)?.id||terms[0]?.id||'');
+  const opts=(rows,value,label,current)=>rows.map(x=>'<option value="'+esc(x[value])+'" '+(String(x[value])===String(current)?'selected':'')+'>'+esc(label(x))+'</option>').join('');
+  shell(pageHead('Report cards','Generate term results, review comments and publish reports to the parent portal.')+
+    '<section class="panel"><form id="reports-filter" class="toolbar">'+
+    '<div class="field"><label>Class</label><select id="report-class">'+opts(classes,'id',x=>x.name+(x.stream?' · '+x.stream:''),classId)+'</select></div>'+
+    '<div class="field"><label>Term</label><select id="report-term">'+opts(terms,'id',x=>x.year+' · '+x.name,termId)+'</select></div>'+
+    (can('reports.publish')?'<div class="field"><label>Grading scale</label><select id="report-scale">'+opts(scales,'id',x=>x.name,scales[0]?.id)+'</select></div><button class="btn" type="submit">Generate report cards</button>':'')+
+    '</form><p class="muted">Reports use the weighted assessment scores recorded for each subject. Check your grading scale before publishing.</p><p class="err" id="report-error" role="alert"></p></section>'+
+    (can('school.manage')?'<section class="panel"><h2>Create a grading scale</h2><p class="muted">Set your school’s own grade boundaries. The suggested labels can be changed.</p><form id="grade-scale" class="grid">'+
+      '<div class="field"><label>Scale name</label><input name="name" required maxlength="80" placeholder="School term scale"></div>'+
+      '<div class="field"><label>Grade A minimum</label><input name="aMin" type="number" min="0" max="100" step="0.01" value="80" required></div>'+
+      '<div class="field"><label>Grade B minimum</label><input name="bMin" type="number" min="0" max="100" step="0.01" value="70" required></div>'+
+      '<div class="field"><label>Grade C minimum</label><input name="cMin" type="number" min="0" max="100" step="0.01" value="60" required></div>'+
+      '<div class="field"><label>Grade D minimum</label><input name="dMin" type="number" min="0" max="100" step="0.01" value="50" required></div>'+
+      '<button class="btn alt" type="submit">Save grading scale</button><p class="err" id="scale-error" role="alert"></p></form></section>':'')+
+    '<section class="panel" id="report-list"><p class="muted">Loading report cards…</p></section>');
+  const load=async()=>{
+    const c=$('#report-class').value,t=$('#report-term').value;
+    const host=$('#report-list');
+    try{
+      const data=await api('GET','/school/academic/report-cards?classId='+encodeURIComponent(c)+'&termId='+encodeURIComponent(t));
+      host.innerHTML='<h2>'+esc(data.term.name)+' · Report cards</h2>'+
+      (data.reportCards.length?'<div class="table-wrap"><table><thead><tr><th>Admission no.</th><th>Student</th><th>Average</th><th>Grade</th><th>Status</th><th>Action</th></tr></thead><tbody>'+
+      data.reportCards.map(r=>'<tr><td>'+esc(r.admission_no)+'</td><td>'+esc(r.first_name+' '+r.last_name)+'</td><td>'+(r.summary.overallAverage===null?'—':esc(r.summary.overallAverage+'%'))+'</td><td>'+esc(r.summary.overallGrade||'—')+'</td><td>'+(r.published?'<span class="tag ok">Published</span>':'<span class="tag">Draft</span>')+'</td><td>'+(can('reports.publish')&&!r.published?'<button class="btn alt" type="button" data-publish-report="'+r.id+'">Publish</button>':'')+'</td></tr>').join('')+
+      '</tbody></table></div>':'<p class="muted">No report cards generated for this class and term yet.</p>');
+      host.querySelectorAll('[data-publish-report]').forEach(btn=>btn.addEventListener('click',async()=>{
+        btn.disabled=true;try{await api('POST','/school/academic/report-cards/'+btn.dataset.publishReport+'/publish',{});toast('Report card published to the parent portal.');await load();}catch(err){btn.disabled=false;$('#report-error').textContent=err.message;}
+      }));
+    }catch(err){host.innerHTML='<p class="err">'+esc(err.message)+'</p>';}
+  };
+  $('#reports-filter').addEventListener('submit',async e=>{
+    e.preventDefault();
+    if(!can('reports.publish')) return;
+    try{await api('POST','/school/academic/report-cards/generate',{classId:Number($('#report-class').value),termId:Number($('#report-term').value),scaleId:Number($('#report-scale').value)});toast('Report cards generated as drafts. Review before publishing.');await load();}
+    catch(err){$('#report-error').textContent=err.message;}
+  });
+  const scaleForm=$('#grade-scale');
+  if(scaleForm) scaleForm.addEventListener('submit',async e=>{
+    e.preventDefault();const d=Object.fromEntries(new FormData(scaleForm).entries()), a=Number(d.aMin),b=Number(d.bMin),c=Number(d.cMin),v=Number(d.dMin);
+    try{
+      if(!(a>b&&b>c&&c>v&&v>0)) throw new Error('Set descending grade boundaries above zero.');
+      const bands=[{minScore:a,maxScore:100,grade:'A'},{minScore:b,maxScore:Number((a-0.01).toFixed(2)),grade:'B'},{minScore:c,maxScore:Number((b-0.01).toFixed(2)),grade:'C'},{minScore:v,maxScore:Number((c-0.01).toFixed(2)),grade:'D'},{minScore:0,maxScore:Number((v-0.01).toFixed(2)),grade:'E'}];
+      await api('POST','/school/academic/grading-scales',{name:d.name,bands});toast('Grading scale saved.');location.hash='#/reports?classId='+$('#report-class').value+'&termId='+$('#report-term').value;
+    }catch(err){$('#scale-error').textContent=err.message;}
+  });
+  await load();
+}
 const schoolRoutes = { '/': dashboard, '/students': studentsPage, '/receipts': receiptsPage, '/receipts/new': newReceiptPage, '/charges': chargesPage, '/outstanding': outstandingPage,
-  '/cashbook': cashbookPage, '/trial-balance': trialBalancePage, '/setup': setupPage, '/staff': staffPage, '/family': familyPage, '/appearance': appearancePage, '/expenses': expensesPage, '/statements': statementsPage, '/calculator': calculatorPage, '/attendance': attendancePage, '/marks': marksPage };
+  '/cashbook': cashbookPage, '/trial-balance': trialBalancePage, '/setup': setupPage, '/staff': staffPage, '/family': familyPage, '/appearance': appearancePage, '/expenses': expensesPage, '/statements': statementsPage, '/calculator': calculatorPage, '/attendance': attendancePage, '/marks': marksPage, '/reports': reportCardsPage };
 const needFor = { '/students': 'students.read', '/receipts': 'finance.read', '/receipts/new': 'finance.receipt', '/charges': 'finance.journal', '/outstanding': 'finance.read', '/cashbook': 'finance.read',
-  '/trial-balance': 'finance.read', '/expenses': 'finance.read', '/statements': 'finance.read', '/attendance': 'academics.read', '/marks': 'academics.read', '/setup': 'school.manage', '/appearance': 'school.manage', '/staff': 'users.manage', '/family': 'portal.family' };
+  '/trial-balance': 'finance.read', '/expenses': 'finance.read', '/statements': 'finance.read', '/attendance': 'academics.read', '/marks': 'academics.read', '/reports': 'academics.read', '/setup': 'school.manage', '/appearance': 'school.manage', '/staff': 'users.manage', '/family': 'portal.family' };
 const platformRoutes = { '/': platformOverview, '/calculator': calculatorPage, '/schools': schoolsPage, '/plans': plansPage, '/activity': activityPage, '/appearance': appearancePage };
 
 // Page loads run one at a time, so a slow earlier page can never land on top of a newer one.
