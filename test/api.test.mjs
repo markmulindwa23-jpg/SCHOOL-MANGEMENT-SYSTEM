@@ -704,3 +704,25 @@ test('REPORT CARDS: weighted subject results generate and publish within the sch
     {minScore:0,maxScore:60,grade:'C'},{minScore:50,maxScore:100,grade:'A'}
   ]})).status,400);
 });
+
+
+test('TIMETABLE: class schedules are tenant-scoped and reject class or teacher clashes', async () => {
+  const w=await world(), A=await seedAcademics(w.a.dir), B=await seedAcademics(w.b.dir);
+  const subject=(await w.a.dir.post('/api/school/academic/subjects',{name:'Mathematics',code:'MATH'}));
+  assert.equal(subject.status,201);
+  const teacherCreate=await w.a.dir.post('/api/school/users',{username:'teachertime',fullName:'Teacher Time',role:'teacher',password:PW});
+  assert.equal(teacherCreate.status,201);
+  const teacherId=teacherCreate.json.id;
+  assert.equal((await w.a.dir.post('/api/school/teacher-assignments',{teacherUserId:teacherId,classId:A.classId,subjectId:subject.json.id})).status,201);
+  const lesson={classId:A.classId,subjectId:subject.json.id,teacherUserId:teacherId,weekday:1,startsAt:'08:00',endsAt:'08:40',room:'Room 1',termId:A.termId};
+  const created=await w.a.dir.post('/api/school/timetable',lesson);
+  assert.equal(created.status,201);
+  const list=await w.a.dir.get('/api/school/timetable?classId='+A.classId+'&weekday=1');
+  assert.equal(list.status,200);assert.equal(list.json.entries.length,1);
+  assert.equal(list.json.entries[0].teacher_name,'Teacher Time');
+  assert.equal((await w.a.dir.post('/api/school/timetable',{...lesson,startsAt:'08:30',endsAt:'09:00'})).status,409);
+  assert.equal((await w.b.dir.get('/api/school/timetable')).json.entries.length,0);
+  assert.equal((await w.b.dir.post('/api/school/timetable',{...lesson,classId:A.classId})).status,404);
+  assert.equal((await w.a.dir.delete('/api/school/timetable/'+created.json.id)).status,200);
+  assert.equal((await w.a.dir.get('/api/school/timetable')).json.entries.length,0);
+});
