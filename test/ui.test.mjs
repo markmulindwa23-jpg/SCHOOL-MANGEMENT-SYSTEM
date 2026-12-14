@@ -292,7 +292,7 @@ test('UI: platform controls public sign-in; school branding appears after login'
   await b.until(() => b.$('#logout'), 'signed in');
   // The current shell displays school identity in its workspace header; the old
   // school-splash-* elements were removed when the post-login splash was retired.
-  assert.equal(b.$('.workspace-school').textContent, 'Hill Primary');
+  assert.equal(b.$('.org-brand b').textContent, 'Hill Primary School');
   assert.equal(b.dom.window.document.title, 'Hill Primary School');
   assert.equal(b.dom.window.localStorage.getItem('sms.user'), 'grace');
   assert.ok(!JSON.stringify(Object.entries(b.dom.window.localStorage)).includes(PW));
