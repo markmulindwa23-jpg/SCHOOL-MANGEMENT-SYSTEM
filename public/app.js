@@ -639,7 +639,7 @@ function initUi() {
 /* ---------- navigation ---------- */
 const schoolNav = () => [
   { h: 'Overview' }, { to: '/', label: 'Dashboard', i: 'grid' }, { to: '/calculator', label: 'Calculator', i: 'calculator' },
-  { h: 'People' }, { to: '/students', label: 'Students', p: 'students.read', i: 'users' }, { to: '/attendance', label: 'Daily attendance', p: 'academics.read', i: 'check' }, { to: '/marks', label: 'Marks and assessments', p: 'academics.read', i: 'chart' }, { to: '/reports', label: 'Report cards', p: 'academics.read', i: 'file' }, { to: '/family', label: 'My children', p: 'portal.family', i: 'heart' },
+  { h: 'People' }, { to: '/students', label: 'Students', p: 'students.read', i: 'users' }, { to: '/attendance', label: 'Daily attendance', p: 'academics.read', i: 'check' }, { to: '/marks', label: 'Marks and assessments', p: 'academics.read', i: 'chart' }, { to: '/reports', label: 'Report cards', p: 'academics.read', i: 'file' }, { to: '/teacher-assignments', label: 'Teaching assignments', p: 'users.manage', i: 'clipboard' }, { to: '/family', label: 'My children', p: 'portal.family', i: 'heart' },
   { h: 'Fees' }, { to: '/receipts/new', label: 'New receipt', p: 'finance.receipt', i: 'plus' }, { to: '/receipts', label: 'Receipts', p: 'finance.read', i: 'receipt' },
   { to: '/charges', label: 'Charge fees', p: 'finance.journal', i: 'cash' }, { to: '/outstanding', label: 'Outstanding balances', p: 'finance.read', i: 'list' },
   { h: 'Books' }, { to: '/cashbook', label: 'Cashbook', p: 'finance.read', i: 'book' }, { to: '/expenses', label: 'Expenses', p: 'finance.read', i: 'out' }, { to: '/trial-balance', label: 'Trial balance', p: 'finance.read', i: 'scale' }, { to: '/statements', label: 'Financial statements', p: 'finance.read', i: 'chart' },
@@ -1893,10 +1893,36 @@ async function reportCardsPage() {
   });
   await load();
 }
+async function teacherAssignmentsPage() {
+  const [{users},{classes},{subjects},{assignments}]=await Promise.all([
+    api('GET','/school/users'),api('GET','/school/classes'),api('GET','/school/academic/subjects'),api('GET','/school/teacher-assignments')
+  ]);
+  const teachers=users.filter(u=>u.role==='teacher'&&u.status==='active');
+  const options=(rows,val,label)=>rows.map(x=>'<option value="'+esc(x[val])+'">'+esc(label(x))+'</option>').join('');
+  shell(pageHead('Teaching assignments','Assign teachers to their classes and subjects. These assignments control their attendance and marks access.')+
+    (teachers.length&&classes.length?'<section class="panel"><h2>New assignment</h2><form id="teacher-assignment" class="grid">'+
+      '<div class="field"><label>Teacher</label><select name="teacherUserId" required>'+options(teachers,'id',x=>x.full_name)+'</select></div>'+
+      '<div class="field"><label>Class</label><select name="classId" required>'+options(classes,'id',x=>x.name+(x.stream?' · '+x.stream:''))+'</select></div>'+
+      '<div class="field"><label>Subject</label><select name="subjectId"><option value="">Class teacher / all-subject attendance</option>'+options(subjects,'id',x=>x.name)+'</select></div>'+
+      '<label class="check"><input type="checkbox" name="isClassTeacher"> Class teacher</label>'+
+      '<button class="btn" type="submit">Save assignment</button><p class="err" id="assignment-error" role="alert"></p></form></section>':'<section class="panel"><p class="muted">Create an active teacher account and at least one class before assigning teaching duties.</p></section>')+
+    '<section class="panel" id="assignment-list"><h2>Current assignments</h2>'+
+    (assignments.length?table([{h:'Teacher'},{h:'Class'},{h:'Subject'},{h:'Role'},{h:''}],assignments.map(a=>'<tr><td>'+esc(a.teacher_name)+'</td><td>'+esc(a.class_name+(a.stream?' · '+a.stream:''))+'</td><td>'+esc(a.subject_name||'All subjects')+'</td><td>'+(a.is_class_teacher?'Class teacher':'Subject teacher')+'</td><td><button class="btn danger" type="button" data-remove-assignment="'+a.id+'">Remove</button></td></tr>')):'<p class="muted">No teacher assignments yet.</p>')+'</section>');
+  $('#teacher-assignment')?.addEventListener('submit',async e=>{
+    e.preventDefault();const d=formData(e.target);
+    try{await api('POST','/school/teacher-assignments',{...d,teacherUserId:Number(d.teacherUserId),classId:Number(d.classId),subjectId:d.subjectId||null,isClassTeacher:!!e.target.querySelector('[name=isClassTeacher]').checked});toast('Teacher assignment saved.');render();}
+    catch(err){$('#assignment-error').textContent=err.message;}
+  });
+  document.querySelectorAll('[data-remove-assignment]').forEach(btn=>btn.addEventListener('click',async()=>{
+    if(!confirm('Remove this teacher assignment?'))return;
+    try{await api('DELETE','/school/teacher-assignments/'+btn.dataset.removeAssignment);toast('Assignment removed.');render();}
+    catch(err){fail(err);}
+  }));
+}
 const schoolRoutes = { '/': dashboard, '/students': studentsPage, '/receipts': receiptsPage, '/receipts/new': newReceiptPage, '/charges': chargesPage, '/outstanding': outstandingPage,
-  '/cashbook': cashbookPage, '/trial-balance': trialBalancePage, '/setup': setupPage, '/staff': staffPage, '/family': familyPage, '/appearance': appearancePage, '/expenses': expensesPage, '/statements': statementsPage, '/calculator': calculatorPage, '/attendance': attendancePage, '/marks': marksPage, '/reports': reportCardsPage };
+  '/cashbook': cashbookPage, '/trial-balance': trialBalancePage, '/setup': setupPage, '/staff': staffPage, '/family': familyPage, '/appearance': appearancePage, '/expenses': expensesPage, '/statements': statementsPage, '/calculator': calculatorPage, '/attendance': attendancePage, '/marks': marksPage, '/reports': reportCardsPage, '/teacher-assignments': teacherAssignmentsPage };
 const needFor = { '/students': 'students.read', '/receipts': 'finance.read', '/receipts/new': 'finance.receipt', '/charges': 'finance.journal', '/outstanding': 'finance.read', '/cashbook': 'finance.read',
-  '/trial-balance': 'finance.read', '/expenses': 'finance.read', '/statements': 'finance.read', '/attendance': 'academics.read', '/marks': 'academics.read', '/reports': 'academics.read', '/setup': 'school.manage', '/appearance': 'school.manage', '/staff': 'users.manage', '/family': 'portal.family' };
+  '/trial-balance': 'finance.read', '/expenses': 'finance.read', '/statements': 'finance.read', '/attendance': 'academics.read', '/marks': 'academics.read', '/reports': 'academics.read', '/teacher-assignments': 'users.manage', '/setup': 'school.manage', '/appearance': 'school.manage', '/staff': 'users.manage', '/family': 'portal.family' };
 const platformRoutes = { '/': platformOverview, '/calculator': calculatorPage, '/schools': schoolsPage, '/plans': plansPage, '/activity': activityPage, '/appearance': appearancePage };
 
 // Page loads run one at a time, so a slow earlier page can never land on top of a newer one.
