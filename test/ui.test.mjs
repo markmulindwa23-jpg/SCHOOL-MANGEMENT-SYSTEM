@@ -130,14 +130,14 @@ test('UI: owner approves a school, director sets up and runs the bursar workflow
 
   // Daily attendance: Director records and reopens the class register.
   await b.go('#/attendance'); await b.until(() => b.$('#attendance-form'), 'attendance register');
-  assert.equal(b.$('#attendance-form [data-attendance-student]').length, 2);
-  const firstAttendance = b.$('#attendance-form [data-attendance-student]')[0];
+  assert.equal(b.$$('#attendance-form [data-attendance-student]').length, 2);
+  const firstAttendance = b.$$('#attendance-form [data-attendance-student]')[0];
   firstAttendance.value = 'present'; firstAttendance.dispatchEvent(new b.dom.window.Event('change', { bubbles: true }));
-  const secondAttendance = b.$('#attendance-form [data-attendance-student]')[1];
+  const secondAttendance = b.$$('#attendance-form [data-attendance-student]')[1];
   secondAttendance.value = 'absent'; secondAttendance.dispatchEvent(new b.dom.window.Event('change', { bubbles: true }));
   b.submit('#attendance-form');
-  await b.until(() => b.$('.toast').some((t) => t.textContent.includes('Saved attendance for 2 students')), 'attendance saved');
-  assert.equal(b.$('#attendance-form [data-attendance-student]')[0].value, 'present');
+  await b.until(() => b.$$('.toast').some((t) => t.textContent.includes('Saved attendance for 2 students')), 'attendance saved');
+  assert.equal(b.$$('#attendance-form [data-attendance-student]')[0].value, 'present');
 
 
   // One consolidated receipt for both children
