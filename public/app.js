@@ -197,19 +197,17 @@ const select = (label, name, options, attrs = '') =>
   `<div class="field"><label for="f-${name}">${esc(label)}</label><select id="f-${name}" name="${name}" ${attrs}>${options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}</select></div>`;
 const formData = (form) => {
   const data = {};
-  for (const el of Array.from(form?.elements || [])) {
-    if (!el.name || el.disabled || ['button','submit','reset','file'].includes(String(el.type).toLowerCase())) continue;
+  // Query named controls directly: this works consistently in browsers and
+  // embedded DOM implementations, even when form.elements is incomplete.
+  for (const el of Array.from(form?.querySelectorAll('input[name], select[name], textarea[name]') || [])) {
+    if (el.disabled || ['button','submit','reset','file'].includes(String(el.type).toLowerCase())) continue;
     if (['checkbox','radio'].includes(String(el.type).toLowerCase())) {
-      if (el.checked) {
-        if (Object.prototype.hasOwnProperty.call(data, el.name)) data[el.name] = [].concat(data[el.name], el.value);
-        else data[el.name] = el.value;
-      } else if (el.type === 'checkbox' && !Object.prototype.hasOwnProperty.call(data, el.name)) data[el.name] = '';
+      if (!el.checked) continue;
+      if (Object.prototype.hasOwnProperty.call(data, el.name)) data[el.name] = [].concat(data[el.name], el.value);
+      else data[el.name] = el.value;
       continue;
     }
-    if (el.tagName === 'SELECT' && el.multiple) {
-      data[el.name] = Array.from(el.selectedOptions, option => option.value);
-      continue;
-    }
+    if (el.tagName === 'SELECT' && el.multiple) { data[el.name] = Array.from(el.selectedOptions, option => option.value); continue; }
     data[el.name] = el.value;
   }
   return data;
