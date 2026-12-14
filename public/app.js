@@ -195,7 +195,23 @@ const field = (label, name, attrs = '', hint = '') =>
   `<div class="field"><label for="f-${name}">${esc(label)}</label><input id="f-${name}" name="${name}" ${attrs}>${hint ? `<small>${esc(hint)}</small>` : ''}</div>`;
 const select = (label, name, options, attrs = '') =>
   `<div class="field"><label for="f-${name}">${esc(label)}</label><select id="f-${name}" name="${name}" ${attrs}>${options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}</select></div>`;
-const formData = (form) => Object.fromEntries(new FormData(form).entries());
+const formData = (form) => {
+  const data = {};
+  // Query named controls directly: this works consistently in browsers and
+  // embedded DOM implementations, even when form.elements is incomplete.
+  for (const el of Array.from(form?.querySelectorAll('input[name], select[name], textarea[name]') || [])) {
+    if (el.disabled || ['button','submit','reset','file'].includes(String(el.type).toLowerCase())) continue;
+    if (['checkbox','radio'].includes(String(el.type).toLowerCase())) {
+      if (!el.checked) continue;
+      if (Object.prototype.hasOwnProperty.call(data, el.name)) data[el.name] = [].concat(data[el.name], el.value);
+      else data[el.name] = el.value;
+      continue;
+    }
+    if (el.tagName === 'SELECT' && el.multiple) { data[el.name] = Array.from(el.selectedOptions, option => option.value); continue; }
+    data[el.name] = el.value;
+  }
+  return data;
+};
 const empty = (title, text) => `<div class="empty"><b>${esc(title)}</b>${esc(text)}</div>`;
 function table(cols, rows, foot) {
   return `<div class="table-wrap"><table><thead><tr>${cols.map((c) => `<th class="${c.r ? 'r' : ''}">${esc(c.h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody>${foot || ''}</table></div>`;
@@ -203,7 +219,9 @@ function table(cols, rows, foot) {
 
 /* ---------- appearance (theme) ---------- */
 const DEFAULT_THEME = { name: '', tagline: '', mode: 'light', font: 'system', radius: 'soft', density: 'comfortable',
-  primary: '#173b63', accent: '#15966b', sidebar: '#ffffff', splashStyle: 'centered', splashSeconds: 1, splashBg: '#102b49', logo: null,
+  // Keep the first paint identical to the platform's official server-side default.
+  // This avoids a brief stale navy theme while the public branding request is in flight.
+  primary: '#14795a', accent: '#d4782c', sidebar: '#ffffff', splashStyle: 'centered', splashSeconds: 1, splashBg: '#101713', logo: null,
   motto: '', loginTitle: '', loginHighlight: '', loginText: '', website: '', loginImage: null };
 const FONT_STACKS = {
   system: '"IBM Plex Sans", "Segoe UI", system-ui, -apple-system, Arial, sans-serif',
@@ -374,7 +392,7 @@ function getPrefs() {
     if (localStorage.getItem('sms.nav-layout-reset-v4') !== '1') {
       const saved = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {};
       localStorage.setItem('sms.prefs', JSON.stringify({ ...saved, pos: pick(saved.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(saved.align, ['start', 'middle', 'end'], 'start'), pinned: false, labels: false }));
-      localStorage.setItem('sms.nav-layout-reset-v3', '1');
+      localStorage.setItem('sms.nav-layout-reset-v4', '1');
     }
   } catch (e) { /* storage unavailable */ }
   let p = {}; try { p = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {}; } catch (e) { p = {}; }
@@ -546,6 +564,7 @@ function settleNavIndicator() { const end = Date.now() + 420; const tick = () =>
 
 function onUiClick(e) {
   const t = e.target; if (!t || !t.closest) return;
+  const pinButton=t.closest('#pin-toggle'); if(pinButton){setPref('pinned', !getPrefs().pinned); syncPin(); fillMenuPanel(); return;}
   const calcKey=t.closest('[data-calc]'); if(calcKey){calcInput(calcKey.dataset.calc);return;}
   const mobileNav = t.closest('#nav-mobile-toggle');
   if (mobileNav) { const nav = document.querySelector('#top-main-nav'); if (nav) { const open = nav.classList.toggle('mobile-open'); mobileNav.setAttribute('aria-expanded', String(open)); mobileNav.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation'); } return; }
@@ -670,7 +689,7 @@ document.addEventListener('keydown', (e) => {
 
 /* ---------- pin button and drag-to-move handle ---------- */
 function syncPin() { const b = document.querySelector('#pin-toggle'); if (!b) return; const on = getPrefs().pinned; b.setAttribute('aria-pressed', String(on)); const l = b.querySelector('.lbl'); if (l) l.textContent = on ? 'Pinned open' : 'Pin menu open'; }
-document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#pin-toggle')) { setPref('pinned', !getPrefs().pinned); syncPin(); fillMenuPanel(); } });
+
 document.addEventListener('pointerdown', (e) => {
   const g = e.target.closest && e.target.closest('#side-grip'); if (!g) return;
   e.preventDefault(); g.setPointerCapture(e.pointerId); g.classList.add('drag');
@@ -753,14 +772,25 @@ function loginPage() {
   $('#login').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      const d = formData(e.target), remember = !!d.remember; delete d.remember;
+      // Read the three credential controls explicitly. This avoids browser/FormData
+      // edge cases where a synthetic or autofilled submit omits named controls.
+      const d = {
+        schoolCode: String($('#f-schoolCode')?.value || '').trim().toUpperCase(),
+        username: String($('#f-username')?.value || '').trim(),
+        password: String($('#f-password')?.value || '')
+      };
+      const remember = !!$('#f-remember')?.checked;
+      if (!d.schoolCode || !d.username || !d.password) throw new Error('Enter your school code, username and password.');
       const r = await api('POST', '/auth/login', d);
       try { localStorage.setItem('sms.code', String(d.schoolCode).trim().toUpperCase()); if (remember) localStorage.setItem('sms.user', String(d.username).trim()); else localStorage.removeItem('sms.user'); } catch (err) { /* storage unavailable */ }
       state.csrf = r.csrfToken;
       await boot(++bootGeneration);
       if (!state.me) { const failure = state.sessionCheckError; throw new Error('Your password was accepted, but the server did not confirm the sign-in session' + (failure?.status ? ' (HTTP ' + failure.status + ')' : '') + (failure?.message ? ': ' + failure.message : '. Please try again.')); }
+      // Always open the Director/staff workspace at the dashboard after a successful sign-in.
+      // Calling render explicitly also handles the case where the browser hash is already '#/'.
       location.hash = '#/';
-      if (r.mustChangePassword) { await render(); changePasswordDialog(true); }
+      await render();
+      if (r.mustChangePassword) changePasswordDialog(true);
     } catch (err) { $('#err').textContent = err.message || 'Sign-in could not be completed. Please try again.'; }
   });
 }
@@ -771,7 +801,14 @@ function platformLoginPage() {
       <button class="btn wide" type="submit">Login</button><p class="err" id="err" role="alert"></p></form>`, '<div class="links"><a href="#/login">Back to school sign in</a></div>');
   $('#plogin').addEventListener('submit', async (e) => {
     e.preventDefault();
-    try { const r = await api('POST', '/auth/platform/login', formData(e.target)); state.csrf = r.csrfToken; await boot(++bootGeneration); if (!state.me) throw new Error('Your password was accepted, but the sign-in session could not be confirmed. Please refresh and try again.'); location.hash = '#/'; }
+    try {
+      const credentials = { email: String($('#f-email')?.value || '').trim(), password: String($('#f-password')?.value || '') };
+      if (!credentials.email || !credentials.password) throw new Error('Enter your email and password.');
+      const r = await api('POST', '/auth/platform/login', credentials);
+      state.csrf = r.csrfToken; await boot(++bootGeneration);
+      if (!state.me) throw new Error('Your password was accepted, but the sign-in session could not be confirmed. Please refresh and try again.');
+      location.hash = '#/'; await render();
+    }
     catch (err) { $('#err').textContent = err.message; }
   });
 }
@@ -865,7 +902,7 @@ function legalPage(kind) {
   document.title = p.title;
   const schoolName = shownName(state.shown || cleanTheme(DEFAULT_THEME));
   $('#app').innerHTML = `<div class="auth legal-page"><header class="legal-header"><a class="legal-brand" href="#/" aria-label="Back to sign in">${logoImg('logo')}<span><b>${esc(schoolName)}</b><small>School management system</small></span></a><a class="legal-back" href="#/login">Back to sign in</a></header><main class="box legal-doc"><div class="legal-heading"><p class="legal-kicker">SCHOOL INFORMATION</p><h1>${esc(p.title)}</h1><p class="legal-updated">Last updated: ${esc(LEGAL.updated)}</p></div><div class="legal-content">${p.body()}</div><footer class="legal-footer"><p>Questions about this page? Contact the school office or the platform operator.</p>${contactLine()}<div class="legal-footer-links">${legalLinksHtml()}</div><a class="legal-back-bottom" href="#/login">Return to sign in</a></footer></main></div>`;
-  window.scrollTo(0, 0);
+  try { window.scrollTo(0, 0); } catch (e) { /* scrolling is unavailable in some embedded browsers */ }
 }
 
 async function registerPage() {
@@ -1337,7 +1374,7 @@ async function appearancePage() {
     $('#photoprev').innerHTML = draft.loginImage ? `<img class="logo" src="${esc(draft.loginImage)}" alt="Current sign-in photo">` : '<span class="muted">No photo</span>';
     $('#photoclear').disabled = !draft.loginImage;
   };
-  const preview = () => { applyTheme(draft); const o = $('.side .org b'); if (o) o.textContent = shownName(state.shown); const p = $('#theme-preview-name'); if (p) p.textContent = shownName(draft); };
+  const preview = () => { applyTheme(draft); const o = $('.org-brand b'); if (o) o.textContent = shownName(state.shown); const p = $('#theme-preview-name'); if (p) p.textContent = shownName(draft); };
   sync();
   form.addEventListener('input', (e) => {
     const n = e.target.name; if (!n || !(n in draft)) return;
@@ -1850,7 +1887,23 @@ fillSplash(state.theme);
 render();
 // The static white boot screen is only needed until the first app view is painted.
 document.getElementById('boot-screen')?.remove();
-boot().then(render).catch((error) => {
+// If the public theme arrives after the sign-in page has appeared, repaint it
+// without discarding anything the visitor has already typed.
+async function renderPreservingInputs() {
+  const saved = [...document.querySelectorAll('input,select,textarea')].map((el) => ({
+    id: el.id, name: el.name, type: el.type, value: el.value, checked: el.checked,
+    selected: el.tagName === 'SELECT' ? [...el.options].map((o) => o.selected) : null
+  }));
+  await render();
+  for (const item of saved) {
+    const el = item.id ? document.getElementById(item.id) : item.name ? document.querySelector('[name="' + CSS.escape(item.name) + '"]') : null;
+    if (!el) continue;
+    if (item.type === 'checkbox' || item.type === 'radio') el.checked = item.checked;
+    else el.value = item.value;
+    if (item.selected && el.tagName === 'SELECT') [...el.options].forEach((o, i) => { o.selected = !!item.selected[i]; });
+  }
+}
+boot().then((signedIn) => { if (signedIn) render(); else return renderPreservingInputs(); }).catch((error) => {
   console.error('Application startup could not complete', error);
   render();
 });

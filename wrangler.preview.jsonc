@@ -1,0 +1,16 @@
+{
+  "name": "school-mangement-system-preview-migrations",
+  "main": "src/index.js",
+  "compatibility_date": "2026-01-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "acadex-preview-db",
+      "database_id": "f2a98cd5-8055-4bc8-a6c4-9f396d931bc6",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "ENVIRONMENT": "preview"
+  }
+}
