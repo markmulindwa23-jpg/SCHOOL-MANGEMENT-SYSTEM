@@ -746,3 +746,64 @@ school.delete('/teacher-assignments/:id', need('users.manage'), async (c) => {
   await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'teacher.assignment.delete',entity:'teacher_assignment',entityId:id,ip:ip(c)});
   return c.json({ok:true});
 });
+
+
+// ---- Class timetable ----
+school.get('/timetable', need('academics.read'), async (c) => {
+  const schoolId=sid(c), classId=c.req.query('classId')?Number(c.req.query('classId')):null;
+  if(classId!==null&&(!Number.isInteger(classId)||classId<=0)) return c.json({error:'Invalid class'},400);
+  const weekday=c.req.query('weekday')?Number(c.req.query('weekday')):null;
+  if(weekday!==null&&(!Number.isInteger(weekday)||weekday<1||weekday>7)) return c.json({error:'Invalid weekday'},400);
+  let sql=`SELECT t.id,t.class_id,t.subject_id,t.teacher_user_id,t.weekday,t.starts_at,t.ends_at,t.room,t.term_id,
+    cl.name AS class_name,cl.stream,sub.name AS subject_name,u.full_name AS teacher_name,tm.name AS term_name
+    FROM timetable_entries t
+    JOIN classes cl ON cl.school_id=t.school_id AND cl.id=t.class_id
+    JOIN subjects sub ON sub.school_id=t.school_id AND sub.id=t.subject_id
+    LEFT JOIN users u ON u.school_id=t.school_id AND u.id=t.teacher_user_id
+    LEFT JOIN academic_terms tm ON tm.school_id=t.school_id AND tm.id=t.term_id
+    WHERE t.school_id=?`;
+  const args=[schoolId];
+  if(classId!==null){sql+=' AND t.class_id=?';args.push(classId);}
+  if(weekday!==null){sql+=' AND t.weekday=?';args.push(weekday);}
+  sql+=' ORDER BY t.weekday,t.starts_at,cl.name';
+  const {results}=await c.env.DB.prepare(sql).bind(...args).all();
+  return c.json({entries:results});
+});
+school.post('/timetable', need('timetable.manage'), async (c) => {
+  const b=await c.req.json().catch(()=>({})),schoolId=sid(c);
+  const classId=Number(b.classId),subjectId=Number(b.subjectId),teacherId=b.teacherUserId==null||b.teacherUserId===''?null:Number(b.teacherUserId);
+  const weekday=Number(b.weekday),termId=b.termId==null||b.termId===''?null:Number(b.termId);
+  const start=String(b.startsAt||''),end=String(b.endsAt||''),room=str(b.room||'',80);
+  if(![classId,subjectId,weekday].every(Number.isInteger)||classId<=0||subjectId<=0||weekday<1||weekday>7||
+    !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start)||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end)||start>=end||
+    (teacherId!==null&&(!Number.isInteger(teacherId)||teacherId<=0))||(termId!==null&&(!Number.isInteger(termId)||termId<=0)))
+    return c.json({error:'Check the class, subject, day and lesson times'},400);
+  const [cls,subject,teacher,term]=await Promise.all([
+    c.env.DB.prepare('SELECT id FROM classes WHERE id=? AND school_id=?').bind(classId,schoolId).first(),
+    c.env.DB.prepare('SELECT id FROM subjects WHERE id=? AND school_id=?').bind(subjectId,schoolId).first(),
+    teacherId===null?Promise.resolve(true):c.env.DB.prepare("SELECT id FROM users WHERE id=? AND school_id=? AND status='active'").bind(teacherId,schoolId).first(),
+    termId===null?Promise.resolve(true):c.env.DB.prepare('SELECT id FROM academic_terms WHERE id=? AND school_id=?').bind(termId,schoolId).first()
+  ]);
+  if(!cls||!subject||!teacher||!term) return c.json({error:'A selected record was not found in this school'},404);
+  if(teacherId!==null){
+    const assigned=await c.env.DB.prepare('SELECT id FROM teacher_assignments WHERE school_id=? AND teacher_user_id=? AND class_id=? AND (subject_id=? OR subject_id IS NULL)').bind(schoolId,teacherId,classId,subjectId).first();
+    if(!assigned) return c.json({error:'Assign this teacher to the class and subject first'},400);
+  }
+  const conflict=await c.env.DB.prepare(
+    `SELECT id FROM timetable_entries WHERE school_id=? AND weekday=? AND (class_id=? OR (? IS NOT NULL AND teacher_user_id=?))
+     AND starts_at<? AND ends_at>? LIMIT 1`
+  ).bind(schoolId,weekday,classId,teacherId,teacherId,end,start).first();
+  if(conflict) return c.json({error:'This lesson overlaps another lesson for the class or teacher'},409);
+  const r=await c.env.DB.prepare('INSERT INTO timetable_entries (school_id,class_id,subject_id,teacher_user_id,weekday,starts_at,ends_at,room,term_id,created_by) VALUES (?,?,?,?,?,?,?,?,?,?)')
+    .bind(schoolId,classId,subjectId,teacherId,weekday,start,end,room||null,termId,c.get('auth').id).run();
+  await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'timetable.entry.create',entity:'timetable_entry',entityId:r.meta.last_row_id,detail:{classId,subjectId,teacherId,weekday,start,end},ip:ip(c)});
+  return c.json({id:r.meta.last_row_id},201);
+});
+school.delete('/timetable/:id', need('timetable.manage'), async (c) => {
+  const id=Number(c.req.param('id')),schoolId=sid(c);
+  const row=await c.env.DB.prepare('SELECT id FROM timetable_entries WHERE id=? AND school_id=?').bind(id,schoolId).first();
+  if(!row)return c.json({error:'Timetable entry not found'},404);
+  await c.env.DB.prepare('DELETE FROM timetable_entries WHERE id=? AND school_id=?').bind(id,schoolId).run();
+  await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'timetable.entry.delete',entity:'timetable_entry',entityId:id,ip:ip(c)});
+  return c.json({ok:true});
+});
