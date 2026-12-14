@@ -792,3 +792,24 @@ test('SCHOOL CALENDAR: events respect audience and school boundaries', async () 
   assert.equal((await w.b.dir.get('/api/school/calendar/events')).json.events.length,0);
   assert.equal((await w.a.dir.post('/api/school/calendar/events',{title:'Invalid',startsAt:'2026-04-10T11:00',endsAt:'2026-04-10T09:00'})).status,400);
 });
+
+
+test('CSV EXPORTS: exports are school-authenticated and date ranges are validated', async () => {
+  const w=await world(), A=await seedAcademics(w.a.dir);
+  const student=(await admit(w.a.dir,'Export',A.classId)).json.id;
+  const attendance=await w.a.dir.post('/api/school/attendance/bulk',{classId:A.classId,day:'2026-03-02',records:[{studentId:student,status:'present'}]});
+  assert.equal(attendance.status,200);
+  const students=await w.a.dir.get('/api/school/exports/students.csv');
+  assert.equal(students.status,200);
+  assert.match(students.headers.get('content-type'),/text\/csv/);
+  assert.match(students.headers.get('content-disposition'),/acadex-students\.csv/);
+  const register=await w.a.dir.get('/api/school/exports/attendance.csv?from=2026-03-01&to=2026-03-31');
+  assert.equal(register.status,200);
+  assert.match(register.headers.get('content-disposition'),/acadex-attendance\.csv/);
+  assert.equal((await w.a.dir.get('/api/school/exports/attendance.csv?from=bad&to=2026-03-31')).status,400);
+  assert.equal((await w.b.dir.get('/api/school/exports/students.csv')).status,200);
+  const teacherCreate=await w.a.dir.post('/api/school/users',{username:'exportteacher',fullName:'Export Teacher',role:'teacher',password:PW});
+  assert.equal(teacherCreate.status,201);
+  const teacher=client(w.env);await teacher.login(w.a.code,'exportteacher');
+  assert.equal((await teacher.get('/api/school/exports/finance.csv?from=2026-03-01&to=2026-03-31')).status,403);
+});
