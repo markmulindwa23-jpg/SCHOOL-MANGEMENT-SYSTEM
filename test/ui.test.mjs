@@ -256,7 +256,7 @@ test('UI: a hostile system name is shown as text, not run', async () => {
   const b = await browser(env, '#/login'); await b.until(() => b.$('#login'), 'login');
   b.set('#f-schoolCode', 'EVIL5678'); b.set('#f-username', 'boss'); b.set('#f-password', PW); b.submit('#login');
   await b.until(() => b.$('.shell .org-brand b'), 'shell');
-  assert.equal(b.$('.side .org b').textContent, 'Evil School');   // a corrupted stored theme is rejected whole; the school's real name is used
+  assert.equal(b.$('.org-brand b').textContent, 'Evil School');   // a corrupted stored theme is rejected whole; the school's real name is used
   assert.equal(b.$('.org-brand img'), null); assert.equal(b.dom.window.__pwned, undefined);
 });
 
@@ -438,10 +438,10 @@ test('UI: privacy policy and terms open without signing in and are linked from s
   const hrefs = () => b.$$('a').map((a) => a.getAttribute('href'));
   assert.ok(hrefs().includes('#/privacy') && hrefs().includes('#/terms'));
   b.click(b.$('a[href="#/privacy"]'));
-  await b.until(() => b.$('h1')?.textContent === 'Privacy policy', 'privacy page');
+  await b.until(() => b.dom.window.location.hash === '#/privacy' && b.$('h1')?.textContent === 'Privacy policy', 'privacy page');
   assert.ok(b.text().includes('Personal Data Protection Office') && b.text().includes('does not show a student'));
   assert.ok(!b.text().includes('undefined'));
-  await b.go('#/terms'); await b.until(() => b.$('h1')?.textContent === 'Terms and conditions', 'terms page');
+  await b.go('#/terms'); await b.until(() => b.dom.window.location.hash === '#/terms' && b.$('h1')?.textContent === 'Terms and conditions', 'terms page');
   assert.ok(b.$('a[href="#/privacy"]'));
   await b.go('#/register'); await b.until(() => b.$('#reg'), 'register');
   assert.ok(hrefs().includes('#/privacy') && hrefs().includes('#/terms'));
