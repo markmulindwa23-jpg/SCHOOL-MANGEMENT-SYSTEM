@@ -26,7 +26,7 @@ async function browser(env, hash = '#/login') {
   const until = async (fn, label) => { for (let i = 0; i < 200; i++) { try { const v = fn(); if (v) return v; } catch {} await new Promise((r) => setTimeout(r, 15)); } throw new Error('timeout: ' + label + '\n' + d.body.textContent.slice(0, 1800) + '\n#err=' + (d.querySelector('#err')?.textContent || '') + '\napp=' + (d.querySelector('#app')?.innerHTML.slice(0, 1200) || 'missing')); };
   const $ = (s) => d.querySelector(s), $$ = (s) => [...d.querySelectorAll(s)];
   const set = (sel, v) => { const el = $(sel); assert.ok(el, 'missing ' + sel); el.value = v; el.dispatchEvent(new dom.window.Event('input', { bubbles: true })); };
-  const submit = (sel) => { const f = $(sel); assert.ok(f, 'missing form ' + sel); f.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })); };
+  const submit = (sel) => { const f = $(sel); assert.ok(f, 'missing form ' + sel); if (typeof f.requestSubmit === 'function') f.requestSubmit(); else f.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })); };
   const click = (el) => { assert.ok(el, 'missing click target'); el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true })); };
   const go = async (h) => { dom.window.location.hash = h; };
   const text = () => d.body.textContent.replace(/\s+/g, ' ');
