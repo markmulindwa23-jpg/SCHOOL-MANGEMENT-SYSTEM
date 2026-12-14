@@ -631,3 +631,49 @@ test('ATTENDANCE: daily registers are tenant-scoped, validated, repeatable and t
   })).status,200);
   assert.equal((await teacher.get('/api/school/attendance?classId='+B.classId+'&day='+day)).status,404);
 });
+
+
+test('MARKS: assessments and scores are tenant-scoped, validated and restricted to teacher assignments', async () => {
+  const w = await world(), A = await seedAcademics(w.a.dir), B = await seedAcademics(w.b.dir);
+  const student = (await admit(w.a.dir,'Amina',A.classId)).json.id;
+  const otherStudent = (await admit(w.b.dir,'Brian',B.classId)).json.id;
+  const subject = await w.a.dir.post('/api/school/academic/subjects',{name:'Mathematics',code:'MTC'});
+  const otherSubject = await w.b.dir.post('/api/school/academic/subjects',{name:'Mathematics',code:'MTC'});
+  assert.equal(subject.status,201);
+  const assessment = await w.a.dir.post('/api/school/academic/assessments',{
+    classId:A.classId,termId:A.termId,subjectId:subject.json.id,name:'Mid-term',maxScore:100,weight:1
+  });
+  assert.equal(assessment.status,201);
+  assert.equal((await w.a.dir.get('/api/school/academic/assessments?classId='+B.classId)).status,200);
+  assert.equal((await w.a.dir.get('/api/school/academic/assessments/'+assessment.json.id+'/marks')).json.students.length,1);
+  assert.equal((await w.b.dir.get('/api/school/academic/assessments/'+assessment.json.id+'/marks')).status,404);
+  assert.equal((await w.a.dir.post('/api/school/academic/assessments',{
+    classId:A.classId,termId:A.termId,subjectId:otherSubject.json.id,name:'Wrong school',maxScore:100
+  })).status,404);
+  assert.equal((await w.a.dir.post('/api/school/academic/assessments/'+assessment.json.id+'/marks',{
+    records:[{studentId:student,score:101}]
+  })).status,400);
+  const saved=await w.a.dir.post('/api/school/academic/assessments/'+assessment.json.id+'/marks',{
+    records:[{studentId:student,score:82.5}]
+  });
+  assert.equal(saved.status,200);
+  assert.equal(saved.json.saved,1);
+  assert.equal((await w.a.dir.get('/api/school/academic/assessments/'+assessment.json.id+'/marks')).json.students[0].score,82.5);
+  assert.equal((await w.a.dir.post('/api/school/academic/assessments/'+assessment.json.id+'/marks',{
+    records:[{studentId:otherStudent,score:50}]
+  })).status,404);
+  assert.equal((await w.a.dir.post('/api/school/users',{
+    username:'marksteacher',fullName:'Marks Teacher',role:'teacher',password:PW
+  })).status,201);
+  const teacher=client(w.env); await teacher.login(w.a.code,'marksteacher');
+  assert.equal((await teacher.post('/api/school/academic/assessments',{
+    classId:A.classId,termId:A.termId,subjectId:subject.json.id,name:'Quiz',maxScore:20
+  })).status,403);
+  const teacherId=w.env.sqlite.prepare("SELECT id FROM users WHERE school_id=? AND username='marksteacher'").get(w.a.id).id;
+  w.env.sqlite.prepare('INSERT INTO teacher_assignments (school_id,teacher_user_id,class_id,subject_id) VALUES (?,?,?,?)')
+    .run(w.a.id,teacherId,A.classId,subject.json.id);
+  const teacherAssessment=await teacher.post('/api/school/academic/assessments',{
+    classId:A.classId,termId:A.termId,subjectId:subject.json.id,name:'Quiz',maxScore:20
+  });
+  assert.equal(teacherAssessment.status,201);
+});
