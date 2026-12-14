@@ -201,7 +201,7 @@ test('UI: Director restyles the whole system from the Appearance page; others ca
   await b.go('#/appearance'); await b.until(() => b.$('#ap'), 'appearance form');
 
   // All classic palettes are available and restyle the page immediately.
-  assert.equal(b.$('[data-preset]').length, 10);
+  assert.equal(b.$(' [data-preset]'.trim()).length, 10);
   b.click(b.$('[data-preset=emerald-business]'));
   assert.equal(root().style.getPropertyValue('--brand'), '#166534');
   assert.equal(root().style.getPropertyValue('--side'), '#ffffff');
