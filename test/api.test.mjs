@@ -726,3 +726,35 @@ test('TIMETABLE: class schedules are tenant-scoped and reject class or teacher c
   assert.equal((await w.a.dir.call('DELETE','/api/school/timetable/'+created.json.id)).status,200);
   assert.equal((await w.a.dir.get('/api/school/timetable')).json.entries.length,0);
 });
+
+
+test('LIBRARY, INVENTORY AND TRANSPORT: stock, circulation and vehicle capacity stay school-scoped', async () => {
+  const w=await world(), A=await seedAcademics(w.a.dir), B=await seedAcademics(w.b.dir);
+  const student=(await admit(w.a.dir,'Mariam',A.classId)).json.id;
+  const book=await w.a.dir.post('/api/school/library/books',{title:'Primary Mathematics',author:'School Library',totalCopies:1});
+  assert.equal(book.status,201);
+  const loan=await w.a.dir.post('/api/school/library/loans',{bookId:book.json.id,studentId:student,issuedOn:'2026-03-01',dueOn:'2026-03-14'});
+  assert.equal(loan.status,201);
+  assert.equal((await w.a.dir.post('/api/school/library/loans',{bookId:book.json.id,studentId:student,issuedOn:'2026-03-02',dueOn:'2026-03-15'})).status,409);
+  assert.equal((await w.b.dir.get('/api/school/library/books')).json.books.length,0);
+  assert.equal((await w.a.dir.post('/api/school/library/loans/'+loan.json.id+'/return',{returnedOn:'2026-03-10'})).status,200);
+  assert.equal((await w.a.dir.get('/api/school/library/books')).json.books[0].available_copies,1);
+
+  const item=await w.a.dir.post('/api/school/inventory/items',{name:'Exercise books',sku:'EX-01',unit:'ream',reorderLevel:2});
+  assert.equal(item.status,201);
+  assert.equal((await w.a.dir.post('/api/school/inventory/movements',{itemId:item.json.id,direction:'in',quantity:10,reason:'Opening stock'})).status,201);
+  assert.equal((await w.a.dir.post('/api/school/inventory/movements',{itemId:item.json.id,direction:'out',quantity:11,reason:'Issue'})).status,409);
+  assert.equal((await w.a.dir.get('/api/school/inventory/items')).json.items[0].quantity_on_hand,10);
+  assert.equal((await w.b.dir.get('/api/school/inventory/items')).json.items.length,0);
+
+  const route=await w.a.dir.post('/api/school/transport/routes',{name:'Town Route',pickupPoints:'Market, Main Road',fareMinor:50000});
+  assert.equal(route.status,201);
+  const vehicle=await w.a.dir.post('/api/school/transport/vehicles',{registrationNo:'UAX 123A',capacity:1});
+  assert.equal(vehicle.status,201);
+  const assignment=await w.a.dir.post('/api/school/transport/assignments',{studentId:student,routeId:route.json.id,vehicleId:vehicle.json.id,startsOn:'2026-03-01',pickupPoint:'Market'});
+  assert.equal(assignment.status,201);
+  const second=(await admit(w.a.dir,'Peter',A.classId)).json.id;
+  assert.equal((await w.a.dir.post('/api/school/transport/assignments',{studentId:second,routeId:route.json.id,vehicleId:vehicle.json.id,startsOn:'2026-03-01'})).status,409);
+  assert.equal((await w.b.dir.post('/api/school/transport/assignments',{studentId:student,routeId:route.json.id,startsOn:'2026-03-01'})).status,404);
+  assert.equal((await w.a.dir.get('/api/school/transport/assignments')).json.assignments.length,1);
+});
