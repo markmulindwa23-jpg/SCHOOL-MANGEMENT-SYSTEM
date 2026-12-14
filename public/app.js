@@ -195,7 +195,25 @@ const field = (label, name, attrs = '', hint = '') =>
   `<div class="field"><label for="f-${name}">${esc(label)}</label><input id="f-${name}" name="${name}" ${attrs}>${hint ? `<small>${esc(hint)}</small>` : ''}</div>`;
 const select = (label, name, options, attrs = '') =>
   `<div class="field"><label for="f-${name}">${esc(label)}</label><select id="f-${name}" name="${name}" ${attrs}>${options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}</select></div>`;
-const formData = (form) => Object.fromEntries(new FormData(form).entries());
+const formData = (form) => {
+  const data = {};
+  for (const el of Array.from(form?.elements || [])) {
+    if (!el.name || el.disabled || ['button','submit','reset','file'].includes(String(el.type).toLowerCase())) continue;
+    if (['checkbox','radio'].includes(String(el.type).toLowerCase())) {
+      if (el.checked) {
+        if (Object.prototype.hasOwnProperty.call(data, el.name)) data[el.name] = [].concat(data[el.name], el.value);
+        else data[el.name] = el.value;
+      } else if (el.type === 'checkbox' && !Object.prototype.hasOwnProperty.call(data, el.name)) data[el.name] = '';
+      continue;
+    }
+    if (el.tagName === 'SELECT' && el.multiple) {
+      data[el.name] = Array.from(el.selectedOptions, option => option.value);
+      continue;
+    }
+    data[el.name] = el.value;
+  }
+  return data;
+};
 const empty = (title, text) => `<div class="empty"><b>${esc(title)}</b>${esc(text)}</div>`;
 function table(cols, rows, foot) {
   return `<div class="table-wrap"><table><thead><tr>${cols.map((c) => `<th class="${c.r ? 'r' : ''}">${esc(c.h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody>${foot || ''}</table></div>`;
@@ -546,6 +564,7 @@ function settleNavIndicator() { const end = Date.now() + 420; const tick = () =>
 
 function onUiClick(e) {
   const t = e.target; if (!t || !t.closest) return;
+  const pinButton=t.closest('#pin-toggle'); if(pinButton){setPref('pinned', !getPrefs().pinned); syncPin(); fillMenuPanel(); return;}
   const calcKey=t.closest('[data-calc]'); if(calcKey){calcInput(calcKey.dataset.calc);return;}
   const mobileNav = t.closest('#nav-mobile-toggle');
   if (mobileNav) { const nav = document.querySelector('#top-main-nav'); if (nav) { const open = nav.classList.toggle('mobile-open'); mobileNav.setAttribute('aria-expanded', String(open)); mobileNav.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation'); } return; }
@@ -670,7 +689,7 @@ document.addEventListener('keydown', (e) => {
 
 /* ---------- pin button and drag-to-move handle ---------- */
 function syncPin() { const b = document.querySelector('#pin-toggle'); if (!b) return; const on = getPrefs().pinned; b.setAttribute('aria-pressed', String(on)); const l = b.querySelector('.lbl'); if (l) l.textContent = on ? 'Pinned open' : 'Pin menu open'; }
-document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#pin-toggle')) { setPref('pinned', !getPrefs().pinned); syncPin(); fillMenuPanel(); } });
+
 document.addEventListener('pointerdown', (e) => {
   const g = e.target.closest && e.target.closest('#side-grip'); if (!g) return;
   e.preventDefault(); g.setPointerCapture(e.pointerId); g.classList.add('drag');
@@ -868,7 +887,7 @@ function legalPage(kind) {
   document.title = p.title;
   const schoolName = shownName(state.shown || cleanTheme(DEFAULT_THEME));
   $('#app').innerHTML = `<div class="auth legal-page"><header class="legal-header"><a class="legal-brand" href="#/" aria-label="Back to sign in">${logoImg('logo')}<span><b>${esc(schoolName)}</b><small>School management system</small></span></a><a class="legal-back" href="#/login">Back to sign in</a></header><main class="box legal-doc"><div class="legal-heading"><p class="legal-kicker">SCHOOL INFORMATION</p><h1>${esc(p.title)}</h1><p class="legal-updated">Last updated: ${esc(LEGAL.updated)}</p></div><div class="legal-content">${p.body()}</div><footer class="legal-footer"><p>Questions about this page? Contact the school office or the platform operator.</p>${contactLine()}<div class="legal-footer-links">${legalLinksHtml()}</div><a class="legal-back-bottom" href="#/login">Return to sign in</a></footer></main></div>`;
-  window.scrollTo(0, 0);
+  try { window.scrollTo(0, 0); } catch (e) { /* scrolling is unavailable in some embedded browsers */ }
 }
 
 async function registerPage() {
