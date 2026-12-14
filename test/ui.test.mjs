@@ -30,7 +30,7 @@ async function browser(env, hash = '#/login') {
   const click = (el) => { assert.ok(el, 'missing click target'); el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true })); };
   const go = async (h) => { dom.window.location.hash = h; };
   const text = () => d.body.textContent.replace(/\s+/g, ' ');
-  return { dom, d, $, $, set, submit, click, until, go, text };
+  return { dom, d, $, $$, set, submit, click, until, go, text };
 }
 
 test('UI: owner approves a school, director sets up and runs the bursar workflow', async () => {
