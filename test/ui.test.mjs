@@ -230,7 +230,7 @@ test('UI: Director restyles the whole system from the Appearance page; others ca
   // Staff receive the school's private theme and current workspace identity.
   const t2 = await signIn('tom');
   assert.equal(t2.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#6b21a8');
-  assert.equal(t2.$('.workspace-school').textContent, 'Hill Primary');
+  assert.equal(t2.$('.reference-side-foot b').textContent, 'Hill Primary');
   assert.equal(t2.dom.window.document.title, 'Hill Portal');
   // The public sign-in and opening splash stay on the platform owner's branding,
   // even after the visitor enters a valid school code.
