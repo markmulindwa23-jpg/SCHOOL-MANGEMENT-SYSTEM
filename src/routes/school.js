@@ -1020,3 +1020,38 @@ school.post('/notifications/:id/read', async (c) => {
   await c.env.DB.prepare("UPDATE notifications SET read_at=datetime('now') WHERE id=? AND school_id=? AND user_id=?").bind(id,schoolId,userId).run();
   return c.json({ok:true});
 });
+
+
+// ---- School calendar ----
+school.get('/calendar/events', async (c) => {
+  const schoolId=sid(c),role=c.get('auth').role;
+  const {results}=await c.env.DB.prepare(
+    `SELECT e.id,e.title,e.description,e.starts_at,e.ends_at,e.location,e.audience,e.created_at,u.full_name AS author
+     FROM school_events e LEFT JOIN users u ON u.school_id=e.school_id AND u.id=e.created_by
+     WHERE e.school_id=? AND (e.audience='all'
+       OR (e.audience='parents' AND ?='parent')
+       OR (e.audience='students' AND ?='student')
+       OR (e.audience='teachers' AND ?='teacher')
+       OR (e.audience='staff' AND ? NOT IN ('parent','student')))
+     ORDER BY e.starts_at LIMIT 200`
+  ).bind(schoolId,role,role,role,role).all();
+  return c.json({events:results});
+});
+school.post('/calendar/events', need('events.manage'), async (c) => {
+  const b=await c.req.json().catch(()=>({})),schoolId=sid(c),title=str(b.title,140),description=str(b.description,2000),location=str(b.location,160),starts=String(b.startsAt||''),ends=String(b.endsAt||''),audience=String(b.audience||'all');
+  const validDateTime=v=>/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(v);
+  if(!title||!validDateTime(starts)||!validDateTime(ends)||ends<starts||!['all','staff','parents','teachers','students'].includes(audience))
+    return c.json({error:'Enter an event title, valid start and end times, and audience'},400);
+  const r=await c.env.DB.prepare('INSERT INTO school_events (school_id,title,description,starts_at,ends_at,location,audience,created_by) VALUES (?,?,?,?,?,?,?,?)')
+    .bind(schoolId,title,description||null,starts,ends,location||null,audience,c.get('auth').id).run();
+  await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'calendar.event.create',entity:'school_event',entityId:r.meta.last_row_id,detail:{title,starts,ends,audience},ip:ip(c)});
+  return c.json({id:r.meta.last_row_id},201);
+});
+school.delete('/calendar/events/:id', need('events.manage'), async (c) => {
+  const id=Number(c.req.param('id')),schoolId=sid(c);
+  const row=await c.env.DB.prepare('SELECT id FROM school_events WHERE id=? AND school_id=?').bind(id,schoolId).first();
+  if(!row)return c.json({error:'Calendar event not found'},404);
+  await c.env.DB.prepare('DELETE FROM school_events WHERE id=? AND school_id=?').bind(id,schoolId).run();
+  await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'calendar.event.delete',entity:'school_event',entityId:id,ip:ip(c)});
+  return c.json({ok:true});
+});
