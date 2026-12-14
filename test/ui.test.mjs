@@ -438,10 +438,10 @@ test('UI: privacy policy and terms open without signing in and are linked from s
   const hrefs = () => b.$$('a').map((a) => a.getAttribute('href'));
   assert.ok(hrefs().includes('#/privacy') && hrefs().includes('#/terms'));
   b.click(b.$('a[href="#/privacy"]'));
-  await b.until(() => b.dom.window.location.hash === '#/privacy' && b.$('h1')?.textContent === 'Privacy policy', 'privacy page');
+  await b.until(() => b.dom.window.location.hash === '#/privacy' && b.$('.legal-doc h1')?.textContent === 'Privacy policy', 'privacy page');
   assert.ok(b.text().includes('Personal Data Protection Office') && b.text().includes('does not show a student'));
   assert.ok(!b.text().includes('undefined'));
-  await b.go('#/terms'); await b.until(() => b.dom.window.location.hash === '#/terms' && b.$('h1')?.textContent === 'Terms and conditions', 'terms page');
+  await b.go('#/terms'); await b.until(() => b.dom.window.location.hash === '#/terms' && b.$('.legal-doc h1')?.textContent === 'Terms and conditions', 'terms page');
   assert.ok(b.$('a[href="#/privacy"]'));
   await b.go('#/register'); await b.until(() => b.$('#reg'), 'register');
   assert.ok(hrefs().includes('#/privacy') && hrefs().includes('#/terms'));
