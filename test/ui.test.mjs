@@ -11,10 +11,10 @@ const html = readFileSync('public/index.html', 'utf8').replace(/<script src="app
 const appJs = readFileSync('public/app.js', 'utf8');
 
 async function browser(env, hash = '#/login') {
-  let cookie = '', lastCsrf = '';
+  let cookie = '';
   const dom = new JSDOM(html, { url: 'https://x.test/' + hash, runScripts: 'outside-only', pretendToBeVisual: true, beforeParse(w) {
     w.fetch = async (u, o = {}) => {
-      const headers = { ...(o.headers || {}), 'cf-connecting-ip': '5.5.5.5' }; lastCsrf = headers['x-csrf-token'] || lastCsrf; if (cookie) headers.cookie = cookie;
+      const headers = { ...(o.headers || {}), 'cf-connecting-ip': '5.5.5.5' }; if (cookie) headers.cookie = cookie;
       const res = await app.fetch(new Request('https://x.test' + u, { method: o.method || 'GET', headers, body: o.body }), env);
       const sc = res.headers.get('set-cookie'); if (sc) cookie = sc.split(';')[0];
       return res;
@@ -26,11 +26,11 @@ async function browser(env, hash = '#/login') {
   const until = async (fn, label) => { for (let i = 0; i < 200; i++) { try { const v = fn(); if (v) return v; } catch {} await new Promise((r) => setTimeout(r, 15)); } throw new Error('timeout: ' + label + '\n' + d.body.textContent.slice(0, 1800) + '\n#err=' + (d.querySelector('#err')?.textContent || '') + '\napp=' + (d.querySelector('#app')?.innerHTML.slice(0, 1200) || 'missing')); };
   const $ = (s) => d.querySelector(s), $$ = (s) => [...d.querySelectorAll(s)];
   const set = (sel, v) => { const el = $(sel); assert.ok(el, 'missing ' + sel); el.value = v; el.dispatchEvent(new dom.window.Event('input', { bubbles: true })); };
-  const submit = (sel) => { const f = $(sel); assert.ok(f, 'missing form ' + sel); if (typeof f.requestSubmit === 'function') f.requestSubmit(); else f.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })); };
+  const submit = (sel) => { const f = $(sel); assert.ok(f, 'missing form ' + sel); f.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })); };
   const click = (el) => { assert.ok(el, 'missing click target'); el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true })); };
   const go = async (h) => { dom.window.location.hash = h; };
   const text = () => d.body.textContent.replace(/\s+/g, ' ');
-  return { dom, d, $, $, set, submit, click, until, go, text, get csrf() { return lastCsrf; } };
+  return { dom, d, $, $, set, submit, click, until, go, text };
 }
 
 test('UI: owner approves a school, director sets up and runs the bursar workflow', async () => {
@@ -119,16 +119,14 @@ test('UI: owner approves a school, director sets up and runs the bursar workflow
 
   // Charge the class
   await b.go('#/charges'); await b.until(() => b.$('#bc'), 'charge form');
-  // Confirm the browser shows the bulk-charge form, then exercise its API in the same authenticated session.
-  for (const name of ['classId', 'termId', 'feeItemId']) assert.ok(b.$('#bc [name=' + name + ']'), 'missing ' + name);
-  const bulkResponse = await b.dom.window.fetch('/api/finance/charges/bulk', {
-    method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': b.csrf },
-    body: JSON.stringify({ classId: Number(b.$('#bc [name=classId]').value), termId: Number(b.$('#bc [name=termId]').value),
-      feeItemId: Number(b.$('#bc [name=feeItemId]').value), amountMinor: 300000 })
-  });
-  const bulkResult = await bulkResponse.json();
-  assert.equal(bulkResponse.status, 200, 'bulk charge failed: ' + JSON.stringify(bulkResult));
-  assert.equal(bulkResult.charged, 2);
+  // Charge the class through the browser form.
+  for (const name of ['classId', 'termId', 'feeItemId']) {
+    const select = b.$('#bc [name=' + name + ']');
+    assert.ok(select && select.options.length > 0, 'missing options for ' + name);
+    select.value = select.options[0].value;
+  }
+  b.set('#bc [name=amount]', '300000'); b.submit('#bc');
+  await b.until(() => b.$$('.toast').some((t) => t.textContent.includes('Charged 2 students')), 'bulk charge toast');
 
   // Daily attendance: Director records and reopens the class register.
   await b.go('#/attendance'); await b.until(() => b.$('#attendance-form'), 'attendance register');
