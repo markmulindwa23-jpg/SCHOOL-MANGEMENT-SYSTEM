@@ -219,7 +219,9 @@ function table(cols, rows, foot) {
 
 /* ---------- appearance (theme) ---------- */
 const DEFAULT_THEME = { name: '', tagline: '', mode: 'light', font: 'system', radius: 'soft', density: 'comfortable',
-  primary: '#173b63', accent: '#15966b', sidebar: '#ffffff', splashStyle: 'centered', splashSeconds: 1, splashBg: '#102b49', logo: null,
+  // Keep the first paint identical to the platform's official server-side default.
+  // This avoids a brief stale navy theme while the public branding request is in flight.
+  primary: '#14795a', accent: '#d4782c', sidebar: '#ffffff', splashStyle: 'centered', splashSeconds: 1, splashBg: '#101713', logo: null,
   motto: '', loginTitle: '', loginHighlight: '', loginText: '', website: '', loginImage: null };
 const FONT_STACKS = {
   system: '"IBM Plex Sans", "Segoe UI", system-ui, -apple-system, Arial, sans-serif',
