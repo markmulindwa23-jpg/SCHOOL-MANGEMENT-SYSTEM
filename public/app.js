@@ -1372,7 +1372,7 @@ async function appearancePage() {
     $('#photoprev').innerHTML = draft.loginImage ? `<img class="logo" src="${esc(draft.loginImage)}" alt="Current sign-in photo">` : '<span class="muted">No photo</span>';
     $('#photoclear').disabled = !draft.loginImage;
   };
-  const preview = () => { applyTheme(draft); const o = $('.side .org b'); if (o) o.textContent = shownName(state.shown); const p = $('#theme-preview-name'); if (p) p.textContent = shownName(draft); };
+  const preview = () => { applyTheme(draft); const o = $('.org-brand b'); if (o) o.textContent = shownName(state.shown); const p = $('#theme-preview-name'); if (p) p.textContent = shownName(draft); };
   sync();
   form.addEventListener('input', (e) => {
     const n = e.target.name; if (!n || !(n in draft)) return;
