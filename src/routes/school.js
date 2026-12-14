@@ -1055,3 +1055,56 @@ school.delete('/calendar/events/:id', need('events.manage'), async (c) => {
   await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'calendar.event.delete',entity:'school_event',entityId:id,ip:ip(c)});
   return c.json({ok:true});
 });
+
+
+// ---- Audited CSV exports ----
+const csvValue = (value) => {
+  let s=String(value??'');
+  if(/^[=+@\\-\\t\\r]/.test(s))s="'"+s;
+  return '"'+s.replace(/"/g,'""')+'"';
+};
+const csvResponse = (c,filename,headers,rows) => {
+  const csv=[headers,...rows].map(row=>row.map(csvValue).join(',')).join('\\r\\n')+'\\r\\n';
+  c.header('Content-Type','text/csv; charset=utf-8');
+  c.header('Content-Disposition','attachment; filename="'+filename+'"');
+  c.header('Cache-Control','no-store');
+  return c.body(csv);
+};
+school.get('/exports/students.csv', need('students.read'), async (c) => {
+  const schoolId=sid(c);
+  const {results}=await c.env.DB.prepare(
+    `SELECT s.admission_no,s.first_name,s.other_names,s.last_name,s.gender,s.date_of_birth,s.status,cl.name AS class_name,cl.stream
+     FROM students s LEFT JOIN classes cl ON cl.school_id=s.school_id AND cl.id=s.class_id
+     WHERE s.school_id=? ORDER BY s.admission_no`
+  ).bind(schoolId).all();
+  await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'export.students',entity:'students',detail:{rows:results.length},ip:ip(c)});
+  return csvResponse(c,'acadex-students.csv',['Admission number','First name','Other names','Last name','Gender','Date of birth','Status','Class','Stream'],results.map(x=>[x.admission_no,x.first_name,x.other_names,x.last_name,x.gender,x.date_of_birth,x.status,x.class_name,x.stream]));
+});
+school.get('/exports/attendance.csv', need('academics.read'), async (c) => {
+  const from=String(c.req.query('from')||''),to=String(c.req.query('to')||'');
+  if(!validDay(from)||!validDay(to)||from>to)return c.json({error:'Choose a valid date range'},400);
+  const schoolId=sid(c);
+  const {results}=await c.env.DB.prepare(
+    `SELECT a.day,cl.name AS class_name,cl.stream,s.admission_no,s.first_name,s.last_name,a.status,u.full_name AS recorded_by
+     FROM attendance a JOIN students s ON s.school_id=a.school_id AND s.id=a.student_id
+     JOIN classes cl ON cl.school_id=a.school_id AND cl.id=a.class_id
+     LEFT JOIN users u ON u.school_id=a.school_id AND u.id=a.recorded_by
+     WHERE a.school_id=? AND a.day BETWEEN ? AND ? ORDER BY a.day,cl.name,s.admission_no`
+  ).bind(schoolId,from,to).all();
+  await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'export.attendance',entity:'attendance',detail:{from,to,rows:results.length},ip:ip(c)});
+  return csvResponse(c,'acadex-attendance.csv',['Date','Class','Stream','Admission number','First name','Last name','Status','Recorded by'],results.map(x=>[x.day,x.class_name,x.stream,x.admission_no,x.first_name,x.last_name,x.status,x.recorded_by]));
+});
+school.get('/exports/finance.csv', need('finance.read'), async (c) => {
+  const from=String(c.req.query('from')||''),to=String(c.req.query('to')||'');
+  if(!validDay(from)||!validDay(to)||from>to)return c.json({error:'Choose a valid date range'},400);
+  const schoolId=sid(c);
+  const {results}=await c.env.DB.prepare(
+    `SELECT t.txn_date,cb.name AS cashbook,t.direction,t.amount_minor,t.description,r.receipt_no,u.full_name AS recorded_by
+     FROM financial_transactions t JOIN cashbooks cb ON cb.school_id=t.school_id AND cb.id=t.cashbook_id
+     LEFT JOIN receipts r ON r.school_id=t.school_id AND r.id=t.receipt_id
+     LEFT JOIN users u ON u.school_id=t.school_id AND u.id=t.created_by
+     WHERE t.school_id=? AND t.txn_date BETWEEN ? AND ? ORDER BY t.txn_date,t.id`
+  ).bind(schoolId,from,to).all();
+  await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'export.finance',entity:'financial_transactions',detail:{from,to,rows:results.length},ip:ip(c)});
+  return csvResponse(c,'acadex-finance.csv',['Date','Cashbook','Direction','Amount UGX','Description','Receipt number','Recorded by'],results.map(x=>[x.txn_date,x.cashbook,x.direction,x.amount_minor,x.description,x.receipt_no,x.recorded_by]));
+});
