@@ -126,8 +126,9 @@ test('UI: owner approves a school, director sets up and runs the bursar workflow
     select.value = select.options[0].value;
     select.dispatchEvent(new b.dom.window.Event('change', { bubbles: true }));
   }
-  b.set('#bc [name=amount]', '300000'); b.submit('#bc');
-  await b.until(() => b.$('.toast').some((t) => t.textContent.includes('Charged 2 students')), 'bulk charge toast');
+  b.set('#bc [name=amount]', '300000'); b.click(b.$('#bc button[type=submit]'));
+  await b.until(() => b.$('.toast').some((t) => t.textContent.includes('Charged 2 students')) || !!b.$('#bcerr')?.textContent, 'bulk charge result');
+  assert.ok(b.$('.toast').some((t) => t.textContent.includes('Charged 2 students')), 'bulk charge failed: ' + (b.$('#bcerr')?.textContent || 'no result'));
 
   // Daily attendance: Director records and reopens the class register.
   await b.go('#/attendance'); await b.until(() => b.$('#attendance-form'), 'attendance register');
