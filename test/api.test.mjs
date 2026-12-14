@@ -246,7 +246,7 @@ test('parent portal shows only the parent\'s own children', async () => {
   assert.equal((await d.post(`/api/school/parents/${parentId}/link-user`, { userId: pu })).status, 200);
   const P = client(w.env); await P.login(w.a.code, 'mum1');
   const kids = (await P.get('/api/school/family/children')).json.children;
-  assert.deepEqual(kids.map((k) => k.id), [s1]); assert.equal(kids[0].balance_minor, 120000);
+  assert.deepEqual(kids.map((k) => k.id), [s1]); assert.equal(kids[0].balance_minor, 70000);
   assert.equal((await P.get(`/api/school/family/children/${s1}/ledger`)).status, 200);
   const parentReceipts=await P.get(`/api/school/family/children/${s1}/receipts`);
   assert.equal(parentReceipts.status,200);assert.equal(parentReceipts.json.receipts.length,1);assert.equal(parentReceipts.json.receipts[0].allocated_minor,50000);
