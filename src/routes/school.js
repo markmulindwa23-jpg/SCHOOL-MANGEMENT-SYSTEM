@@ -973,3 +973,50 @@ school.delete('/transport/assignments/:id', need('transport.manage'), async (c) 
   await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'transport.student.remove',entity:'student_transport',entityId:id,ip:ip(c)});
   return c.json({ok:true});
 });
+
+
+// ---- School announcements and personal notifications ----
+school.get('/announcements', async (c) => {
+  const schoolId=sid(c),role=c.get('auth').role;
+  const {results}=await c.env.DB.prepare(
+    `SELECT a.id,a.title,a.body,a.audience,a.created_at,u.full_name AS author
+     FROM announcements a LEFT JOIN users u ON u.school_id=a.school_id AND u.id=a.created_by
+     WHERE a.school_id=? AND (a.audience='all'
+       OR (a.audience='parents' AND ?='parent')
+       OR (a.audience='students' AND ?='student')
+       OR (a.audience='teachers' AND ?='teacher')
+       OR (a.audience='staff' AND ? NOT IN ('parent','student')))
+     ORDER BY a.id DESC LIMIT 100`
+  ).bind(schoolId,role,role,role,role).all();
+  return c.json({announcements:results});
+});
+school.post('/announcements', need('announcements.write'), async (c) => {
+  const b=await c.req.json().catch(()=>({})),schoolId=sid(c),title=str(b.title,140),body=str(b.body,3000),audience=String(b.audience||'all');
+  if(!title||!body||!['all','staff','parents','teachers','students'].includes(audience))return c.json({error:'Enter a title, message and valid audience'},400);
+  const r=await c.env.DB.prepare('INSERT INTO announcements (school_id,title,body,audience,created_by) VALUES (?,?,?,?,?)')
+    .bind(schoolId,title,body,audience,c.get('auth').id).run();
+  let audienceSql='';
+  if(audience==='parents')audienceSql=" AND r.code='parent'";
+  else if(audience==='students')audienceSql=" AND r.code='student'";
+  else if(audience==='teachers')audienceSql=" AND r.code='teacher'";
+  else if(audience==='staff')audienceSql=" AND r.code NOT IN ('parent','student')";
+  await c.env.DB.prepare(
+    `INSERT INTO notifications (school_id,user_id,title,body)
+     SELECT ?,u.id,?,? FROM users u JOIN roles r ON r.id=u.role_id WHERE u.school_id=? AND u.status='active'${audienceSql}`
+  ).bind(schoolId,title,body,schoolId).run();
+  await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'announcement.create',entity:'announcement',entityId:r.meta.last_row_id,detail:{audience,title},ip:ip(c)});
+  return c.json({id:r.meta.last_row_id},201);
+});
+school.get('/notifications', async (c) => {
+  const {results}=await c.env.DB.prepare(
+    'SELECT id,title,body,read_at,created_at FROM notifications WHERE school_id=? AND user_id=? ORDER BY id DESC LIMIT 100'
+  ).bind(sid(c),c.get('auth').id).all();
+  return c.json({notifications:results,unread:results.filter(x=>!x.read_at).length});
+});
+school.post('/notifications/:id/read', async (c) => {
+  const id=Number(c.req.param('id')),schoolId=sid(c),userId=c.get('auth').id;
+  const row=await c.env.DB.prepare('SELECT id FROM notifications WHERE id=? AND school_id=? AND user_id=?').bind(id,schoolId,userId).first();
+  if(!row)return c.json({error:'Notification not found'},404);
+  await c.env.DB.prepare("UPDATE notifications SET read_at=datetime('now') WHERE id=? AND school_id=? AND user_id=?").bind(id,schoolId,userId).run();
+  return c.json({ok:true});
+});
