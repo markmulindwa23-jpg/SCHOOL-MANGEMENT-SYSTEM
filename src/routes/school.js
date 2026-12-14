@@ -1060,11 +1060,11 @@ school.delete('/calendar/events/:id', need('events.manage'), async (c) => {
 // ---- Audited CSV exports ----
 const csvValue = (value) => {
   let s=String(value??'');
-  if(/^[=+@\\-\\t\\r]/.test(s))s="'"+s;
+  if(/^[=+@\-\t\r]/.test(s))s="'"+s;
   return '"'+s.replace(/"/g,'""')+'"';
 };
 const csvResponse = (c,filename,headers,rows) => {
-  const csv=[headers,...rows].map(row=>row.map(csvValue).join(',')).join('\\r\\n')+'\\r\\n';
+  const csv=[headers,...rows].map(row=>row.map(csvValue).join(',')).join('\r\n')+'\r\n';
   c.header('Content-Type','text/csv; charset=utf-8');
   c.header('Content-Disposition','attachment; filename="'+filename+'"');
   c.header('Cache-Control','no-store');
