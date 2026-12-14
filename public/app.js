@@ -1885,7 +1885,23 @@ fillSplash(state.theme);
 render();
 // The static white boot screen is only needed until the first app view is painted.
 document.getElementById('boot-screen')?.remove();
-boot().then(render).catch((error) => {
+// If the public theme arrives after the sign-in page has appeared, repaint it
+// without discarding anything the visitor has already typed.
+async function renderPreservingInputs() {
+  const saved = [...document.querySelectorAll('input,select,textarea')].map((el) => ({
+    id: el.id, name: el.name, type: el.type, value: el.value, checked: el.checked,
+    selected: el.tagName === 'SELECT' ? [...el.options].map((o) => o.selected) : null
+  }));
+  await render();
+  for (const item of saved) {
+    const el = item.id ? document.getElementById(item.id) : item.name ? document.querySelector('[name="' + CSS.escape(item.name) + '"]') : null;
+    if (!el) continue;
+    if (item.type === 'checkbox' || item.type === 'radio') el.checked = item.checked;
+    else el.value = item.value;
+    if (item.selected && el.tagName === 'SELECT') [...el.options].forEach((o, i) => { o.selected = !!item.selected[i]; });
+  }
+}
+boot().then((signedIn) => { if (signedIn) render(); else return renderPreservingInputs(); }).catch((error) => {
   console.error('Application startup could not complete', error);
   render();
 });
