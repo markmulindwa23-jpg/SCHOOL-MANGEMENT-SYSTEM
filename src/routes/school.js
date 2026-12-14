@@ -807,3 +807,169 @@ school.delete('/timetable/:id', need('timetable.manage'), async (c) => {
   await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'timetable.entry.delete',entity:'timetable_entry',entityId:id,ip:ip(c)});
   return c.json({ok:true});
 });
+
+
+// ---- Library catalogue and circulation ----
+school.get('/library/books', need('library.read'), async (c) => {
+  const {results}=await c.env.DB.prepare(
+    `SELECT b.id,b.isbn,b.title,b.author,b.category,b.total_copies,
+      b.total_copies-COALESCE((SELECT COUNT(*) FROM library_loans l WHERE l.school_id=b.school_id AND l.book_id=b.id AND l.returned_on IS NULL),0) AS available_copies
+     FROM library_books b WHERE b.school_id=? ORDER BY b.title`
+  ).bind(sid(c)).all();
+  return c.json({books:results});
+});
+school.post('/library/books', need('library.manage'), async (c) => {
+  const b=await c.req.json().catch(()=>({})),schoolId=sid(c),title=str(b.title,160),isbn=str(b.isbn,40),author=str(b.author,120),category=str(b.category,80),copies=Number(b.totalCopies??1);
+  if(!title||!Number.isInteger(copies)||copies<1||copies>10000)return c.json({error:'Enter a title and a valid copy count'},400);
+  try{
+    const r=await c.env.DB.prepare('INSERT INTO library_books (school_id,isbn,title,author,category,total_copies) VALUES (?,?,?,?,?,?)')
+      .bind(schoolId,isbn||null,title,author||null,category||null,copies).run();
+    await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'library.book.create',entity:'library_book',entityId:r.meta.last_row_id,detail:{title,copies},ip:ip(c)});
+    return c.json({id:r.meta.last_row_id},201);
+  }catch{return c.json({error:'That ISBN is already in the library'},409);}
+});
+school.get('/library/loans', need('library.read'), async (c) => {
+  const {results}=await c.env.DB.prepare(
+    `SELECT l.id,l.book_id,l.student_id,l.issued_on,l.due_on,l.returned_on,b.title AS book_title,
+      s.admission_no,s.first_name,s.last_name
+     FROM library_loans l JOIN library_books b ON b.school_id=l.school_id AND b.id=l.book_id
+     JOIN students s ON s.school_id=l.school_id AND s.id=l.student_id
+     WHERE l.school_id=? ORDER BY l.returned_on IS NULL DESC,l.due_on`
+  ).bind(sid(c)).all();
+  return c.json({loans:results});
+});
+school.post('/library/loans', need('library.manage'), async (c) => {
+  const b=await c.req.json().catch(()=>({})),schoolId=sid(c),bookId=Number(b.bookId),studentId=Number(b.studentId),issuedOn=String(b.issuedOn||''),dueOn=String(b.dueOn||'');
+  if(![bookId,studentId].every(n=>Number.isInteger(n)&&n>0)||!/^\d{4}-\d{2}-\d{2}$/.test(issuedOn)||!/^\d{4}-\d{2}-\d{2}$/.test(dueOn)||dueOn<issuedOn)
+    return c.json({error:'Choose a book, student and valid issue/due dates'},400);
+  const [book,student]=await Promise.all([
+    c.env.DB.prepare('SELECT id,total_copies FROM library_books WHERE id=? AND school_id=?').bind(bookId,schoolId).first(),
+    c.env.DB.prepare("SELECT id FROM students WHERE id=? AND school_id=? AND status='active'").bind(studentId,schoolId).first()
+  ]);
+  if(!book||!student)return c.json({error:'Book or active student not found in this school'},404);
+  const active=await c.env.DB.prepare('SELECT COUNT(*) AS n FROM library_loans WHERE school_id=? AND book_id=? AND returned_on IS NULL').bind(schoolId,bookId).first();
+  if(active.n>=book.total_copies)return c.json({error:'No copies are currently available'},409);
+  const r=await c.env.DB.prepare('INSERT INTO library_loans (school_id,book_id,student_id,issued_on,due_on,issued_by) VALUES (?,?,?,?,?,?)')
+    .bind(schoolId,bookId,studentId,issuedOn,dueOn,c.get('auth').id).run();
+  await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'library.loan.issue',entity:'library_loan',entityId:r.meta.last_row_id,detail:{bookId,studentId,dueOn},ip:ip(c)});
+  return c.json({id:r.meta.last_row_id},201);
+});
+school.post('/library/loans/:id/return', need('library.manage'), async (c) => {
+  const id=Number(c.req.param('id')),schoolId=sid(c),day=String((await c.req.json().catch(()=>({}))).returnedOn||new Date().toISOString().slice(0,10));
+  const row=await c.env.DB.prepare('SELECT id,returned_on FROM library_loans WHERE id=? AND school_id=?').bind(id,schoolId).first();
+  if(!row)return c.json({error:'Loan not found'},404);
+  if(row.returned_on)return c.json({error:'This book has already been returned'},409);
+  await c.env.DB.prepare('UPDATE library_loans SET returned_on=?,returned_by=? WHERE id=? AND school_id=?').bind(day,c.get('auth').id,id,schoolId).run();
+  await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'library.loan.return',entity:'library_loan',entityId:id,detail:{returnedOn:day},ip:ip(c)});
+  return c.json({ok:true});
+});
+
+// ---- Inventory and immutable stock movements ----
+school.get('/inventory/items', need('inventory.read'), async (c) => {
+  const {results}=await c.env.DB.prepare('SELECT id,sku,name,category,unit,quantity_on_hand,reorder_level FROM inventory_items WHERE school_id=? ORDER BY name').bind(sid(c)).all();
+  return c.json({items:results});
+});
+school.post('/inventory/items', need('inventory.manage'), async (c) => {
+  const b=await c.req.json().catch(()=>({})),schoolId=sid(c),name=str(b.name,140),sku=str(b.sku,40),category=str(b.category,80),unit=str(b.unit||'unit',30),reorder=Number(b.reorderLevel??0);
+  if(!name||!Number.isInteger(reorder)||reorder<0)return c.json({error:'Enter an item name and a valid reorder level'},400);
+  try{
+    const r=await c.env.DB.prepare('INSERT INTO inventory_items (school_id,sku,name,category,unit,reorder_level) VALUES (?,?,?,?,?,?)')
+      .bind(schoolId,sku||null,name,category||null,unit||'unit',reorder).run();
+    await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'inventory.item.create',entity:'inventory_item',entityId:r.meta.last_row_id,detail:{name,sku},ip:ip(c)});
+    return c.json({id:r.meta.last_row_id},201);
+  }catch{return c.json({error:'That inventory SKU is already in use'},409);}
+});
+school.get('/inventory/movements', need('inventory.read'), async (c) => {
+  const {results}=await c.env.DB.prepare(
+    `SELECT m.id,m.item_id,m.direction,m.quantity,m.reason,m.created_at,i.name AS item_name,u.full_name AS created_by_name
+     FROM inventory_movements m JOIN inventory_items i ON i.school_id=m.school_id AND i.id=m.item_id
+     LEFT JOIN users u ON u.school_id=m.school_id AND u.id=m.created_by
+     WHERE m.school_id=? ORDER BY m.id DESC LIMIT 250`
+  ).bind(sid(c)).all();
+  return c.json({movements:results});
+});
+school.post('/inventory/movements', need('inventory.manage'), async (c) => {
+  const b=await c.req.json().catch(()=>({})),schoolId=sid(c),itemId=Number(b.itemId),quantity=Number(b.quantity),direction=String(b.direction||''),reason=str(b.reason||'',200);
+  if(!Number.isInteger(itemId)||itemId<=0||!Number.isInteger(quantity)||quantity<=0||quantity>1000000||!['in','out'].includes(direction))return c.json({error:'Enter a valid item, movement type and quantity'},400);
+  const item=await c.env.DB.prepare('SELECT id FROM inventory_items WHERE id=? AND school_id=?').bind(itemId,schoolId).first();
+  if(!item)return c.json({error:'Inventory item not found'},404);
+  try{
+    const r=await c.env.DB.prepare('INSERT INTO inventory_movements (school_id,item_id,direction,quantity,reason,created_by) VALUES (?,?,?,?,?,?)')
+      .bind(schoolId,itemId,direction,quantity,reason||null,c.get('auth').id).run();
+    await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'inventory.stock.move',entity:'inventory_movement',entityId:r.meta.last_row_id,detail:{itemId,direction,quantity},ip:ip(c)});
+    return c.json({id:r.meta.last_row_id},201);
+  }catch{return c.json({error:'Not enough stock for this issue'},409);}
+});
+
+// ---- School transport ----
+school.get('/transport/routes', need('transport.read'), async (c) => {
+  const {results}=await c.env.DB.prepare('SELECT id,name,pickup_points,fare_minor,is_active FROM transport_routes WHERE school_id=? ORDER BY name').bind(sid(c)).all();
+  return c.json({routes:results});
+});
+school.post('/transport/routes', need('transport.manage'), async (c) => {
+  const b=await c.req.json().catch(()=>({})),schoolId=sid(c),name=str(b.name,100),points=str(b.pickupPoints,1000),fare=Number(b.fareMinor??0);
+  if(!name||!Number.isInteger(fare)||fare<0)return c.json({error:'Enter a route name and valid fare in UGX'},400);
+  try{
+    const r=await c.env.DB.prepare('INSERT INTO transport_routes (school_id,name,pickup_points,fare_minor) VALUES (?,?,?,?)').bind(schoolId,name,points||null,fare).run();
+    await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'transport.route.create',entity:'transport_route',entityId:r.meta.last_row_id,detail:{name,fareMinor:fare},ip:ip(c)});
+    return c.json({id:r.meta.last_row_id},201);
+  }catch{return c.json({error:'A route with that name already exists'},409);}
+});
+school.get('/transport/vehicles', need('transport.read'), async (c) => {
+  const {results}=await c.env.DB.prepare(
+    `SELECT v.id,v.registration_no,v.capacity,v.driver_user_id,v.is_active,u.full_name AS driver_name,
+      (SELECT COUNT(*) FROM student_transport st WHERE st.school_id=v.school_id AND st.vehicle_id=v.id) AS assigned_students
+     FROM transport_vehicles v LEFT JOIN users u ON u.school_id=v.school_id AND u.id=v.driver_user_id
+     WHERE v.school_id=? ORDER BY v.registration_no`
+  ).bind(sid(c)).all();
+  return c.json({vehicles:results});
+});
+school.post('/transport/vehicles', need('transport.manage'), async (c) => {
+  const b=await c.req.json().catch(()=>({})),schoolId=sid(c),registration=str(b.registrationNo,30),capacity=Number(b.capacity),driverId=b.driverUserId==null||b.driverUserId===''?null:Number(b.driverUserId);
+  if(!registration||!Number.isInteger(capacity)||capacity<1||capacity>100||(driverId!==null&&(!Number.isInteger(driverId)||driverId<=0)))return c.json({error:'Enter a registration number, capacity and valid driver'},400);
+  if(driverId!==null&&!await c.env.DB.prepare("SELECT id FROM users WHERE id=? AND school_id=? AND status='active'").bind(driverId,schoolId).first())return c.json({error:'Driver not found in this school'},404);
+  try{
+    const r=await c.env.DB.prepare('INSERT INTO transport_vehicles (school_id,registration_no,capacity,driver_user_id) VALUES (?,?,?,?)').bind(schoolId,registration,capacity,driverId).run();
+    await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'transport.vehicle.create',entity:'transport_vehicle',entityId:r.meta.last_row_id,detail:{registration,capacity},ip:ip(c)});
+    return c.json({id:r.meta.last_row_id},201);
+  }catch{return c.json({error:'That vehicle registration is already recorded'},409);}
+});
+school.get('/transport/assignments', need('transport.read'), async (c) => {
+  const {results}=await c.env.DB.prepare(
+    `SELECT st.id,st.student_id,st.route_id,st.vehicle_id,st.pickup_point,st.starts_on,st.ends_on,
+      s.admission_no,s.first_name,s.last_name,r.name AS route_name,v.registration_no
+     FROM student_transport st JOIN students s ON s.school_id=st.school_id AND s.id=st.student_id
+     JOIN transport_routes r ON r.school_id=st.school_id AND r.id=st.route_id
+     LEFT JOIN transport_vehicles v ON v.school_id=st.school_id AND v.id=st.vehicle_id
+     WHERE st.school_id=? ORDER BY s.first_name,s.last_name`
+  ).bind(sid(c)).all();
+  return c.json({assignments:results});
+});
+school.post('/transport/assignments', need('transport.manage'), async (c) => {
+  const b=await c.req.json().catch(()=>({})),schoolId=sid(c),studentId=Number(b.studentId),routeId=Number(b.routeId),vehicleId=b.vehicleId==null||b.vehicleId===''?null:Number(b.vehicleId),startsOn=String(b.startsOn||'');
+  if(![studentId,routeId].every(n=>Number.isInteger(n)&&n>0)||!/^\d{4}-\d{2}-\d{2}$/.test(startsOn)||(vehicleId!==null&&(!Number.isInteger(vehicleId)||vehicleId<=0)))return c.json({error:'Choose a student, route and valid start date'},400);
+  const [student,route,vehicle]=await Promise.all([
+    c.env.DB.prepare("SELECT id FROM students WHERE id=? AND school_id=? AND status='active'").bind(studentId,schoolId).first(),
+    c.env.DB.prepare('SELECT id FROM transport_routes WHERE id=? AND school_id=? AND is_active=1').bind(routeId,schoolId).first(),
+    vehicleId===null?Promise.resolve(true):c.env.DB.prepare('SELECT id,capacity FROM transport_vehicles WHERE id=? AND school_id=? AND is_active=1').bind(vehicleId,schoolId).first()
+  ]);
+  if(!student||!route||!vehicle)return c.json({error:'Student, route or vehicle not found in this school'},404);
+  if(vehicleId!==null){
+    const count=await c.env.DB.prepare('SELECT COUNT(*) AS n FROM student_transport WHERE school_id=? AND vehicle_id=?').bind(schoolId,vehicleId).first();
+    if(count.n>=vehicle.capacity)return c.json({error:'This vehicle has reached its seating capacity'},409);
+  }
+  try{
+    const r=await c.env.DB.prepare('INSERT INTO student_transport (school_id,student_id,route_id,vehicle_id,pickup_point,starts_on) VALUES (?,?,?,?,?,?)')
+      .bind(schoolId,studentId,routeId,vehicleId,str(b.pickupPoint,120)||null,startsOn).run();
+    await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'transport.student.assign',entity:'student_transport',entityId:r.meta.last_row_id,detail:{studentId,routeId,vehicleId},ip:ip(c)});
+    return c.json({id:r.meta.last_row_id},201);
+  }catch{return c.json({error:'This student already has a transport assignment'},409);}
+});
+school.delete('/transport/assignments/:id', need('transport.manage'), async (c) => {
+  const id=Number(c.req.param('id')),schoolId=sid(c);
+  const row=await c.env.DB.prepare('SELECT id FROM student_transport WHERE id=? AND school_id=?').bind(id,schoolId).first();
+  if(!row)return c.json({error:'Transport assignment not found'},404);
+  await c.env.DB.prepare('DELETE FROM student_transport WHERE id=? AND school_id=?').bind(id,schoolId).run();
+  await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'transport.student.remove',entity:'student_transport',entityId:id,ip:ip(c)});
+  return c.json({ok:true});
+});
