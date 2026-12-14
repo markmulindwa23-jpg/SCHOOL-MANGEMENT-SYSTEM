@@ -36,7 +36,8 @@ function makeOperationId() {
   return 'op_' + (crypto.randomUUID ? crypto.randomUUID().replace(/-/g,'') : Date.now().toString(36)+Math.random().toString(36).slice(2));
 }
 async function queueOfflineWrite(method,path,body) {
-  if (!state.me || state.me.type !== 'school' || !['POST'].includes(method) || !['/finance/receipts','/finance/expenses','/finance/charges'].includes(path)) return null;
+  const replaySafe = ['/finance/receipts','/finance/expenses','/finance/charges','/school/attendance/bulk'].includes(path) || (path.startsWith('/school/academic/assessments/') && path.endsWith('/marks'));
+  if (!state.me || state.me.type !== 'school' || method !== 'POST' || !replaySafe) return null;
   const operationId = body?._operationId || makeOperationId();
   const payload = { ...(body || {}), _operationId: operationId };
   const key = OFFLINE_QUEUE_PREFIX + offlinePartition + ':' + operationId;
@@ -195,7 +196,23 @@ const field = (label, name, attrs = '', hint = '') =>
   `<div class="field"><label for="f-${name}">${esc(label)}</label><input id="f-${name}" name="${name}" ${attrs}>${hint ? `<small>${esc(hint)}</small>` : ''}</div>`;
 const select = (label, name, options, attrs = '') =>
   `<div class="field"><label for="f-${name}">${esc(label)}</label><select id="f-${name}" name="${name}" ${attrs}>${options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}</select></div>`;
-const formData = (form) => Object.fromEntries(new FormData(form).entries());
+const formData = (form) => {
+  const data = {};
+  // Query named controls directly: this works consistently in browsers and
+  // embedded DOM implementations, even when form.elements is incomplete.
+  for (const el of Array.from(form?.querySelectorAll('input[name], select[name], textarea[name]') || [])) {
+    if (el.disabled || ['button','submit','reset','file'].includes(String(el.type).toLowerCase())) continue;
+    if (['checkbox','radio'].includes(String(el.type).toLowerCase())) {
+      if (!el.checked) continue;
+      if (Object.prototype.hasOwnProperty.call(data, el.name)) data[el.name] = [].concat(data[el.name], el.value);
+      else data[el.name] = el.value;
+      continue;
+    }
+    if (el.tagName === 'SELECT' && el.multiple) { data[el.name] = Array.from(el.selectedOptions, option => option.value); continue; }
+    data[el.name] = el.value;
+  }
+  return data;
+};
 const empty = (title, text) => `<div class="empty"><b>${esc(title)}</b>${esc(text)}</div>`;
 function table(cols, rows, foot) {
   return `<div class="table-wrap"><table><thead><tr>${cols.map((c) => `<th class="${c.r ? 'r' : ''}">${esc(c.h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody>${foot || ''}</table></div>`;
@@ -203,7 +220,9 @@ function table(cols, rows, foot) {
 
 /* ---------- appearance (theme) ---------- */
 const DEFAULT_THEME = { name: '', tagline: '', mode: 'light', font: 'system', radius: 'soft', density: 'comfortable',
-  primary: '#173b63', accent: '#15966b', sidebar: '#ffffff', splashStyle: 'centered', splashSeconds: 1, splashBg: '#102b49', logo: null,
+  // Keep the first paint identical to the platform's official server-side default.
+  // This avoids a brief stale navy theme while the public branding request is in flight.
+  primary: '#14795a', accent: '#d4782c', sidebar: '#ffffff', splashStyle: 'centered', splashSeconds: 1, splashBg: '#101713', logo: null,
   motto: '', loginTitle: '', loginHighlight: '', loginText: '', website: '', loginImage: null };
 const FONT_STACKS = {
   system: '"IBM Plex Sans", "Segoe UI", system-ui, -apple-system, Arial, sans-serif',
@@ -374,7 +393,7 @@ function getPrefs() {
     if (localStorage.getItem('sms.nav-layout-reset-v4') !== '1') {
       const saved = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {};
       localStorage.setItem('sms.prefs', JSON.stringify({ ...saved, pos: pick(saved.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(saved.align, ['start', 'middle', 'end'], 'start'), pinned: false, labels: false }));
-      localStorage.setItem('sms.nav-layout-reset-v3', '1');
+      localStorage.setItem('sms.nav-layout-reset-v4', '1');
     }
   } catch (e) { /* storage unavailable */ }
   let p = {}; try { p = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {}; } catch (e) { p = {}; }
@@ -440,9 +459,16 @@ async function openNotifications() {
       }
     }
   } catch (e) { items.push({ title: 'Could not load updates', detail: e.message, href: '' }); }
-  const content = items.length ? items.map(x => `<a class="notice-item" href="${x.href || '#'}"><b>${esc(x.title)}</b><span>${esc(x.detail)}</span></a>`).join('') : '<div class="notice-empty"><b>You are all caught up</b><span>There are no outstanding action items at the moment.</span></div>';
-  panel.innerHTML = `<div class="tool-panel-head"><b>Notifications</b><button type="button" class="icon-close" data-tool-close="notice-panel">×</button></div>${content}<p class="muted tool-footnote">These are live school action alerts, not push notifications. Refresh this panel to check again.</p><button type="button" class="btn alt" id="notice-refresh">Refresh</button>`;
-  const dot = $('#notice-dot'); if (dot) dot.hidden = !items.length;
+  let personal=[];
+  if(state.me.type==='school'){
+    try{personal=(await api('GET','/school/notifications')).notifications||[];}catch(e){items.push({title:'Personal notifications unavailable',detail:e.message,href:'#/announcements'});}
+  }
+  const actionContent=items.map(x => `<a class="notice-item" href="${x.href || '#'}"><b>${esc(x.title)}</b><span>${esc(x.detail)}</span></a>`).join('');
+  const personalContent=personal.map(n=>`<button type="button" class="notice-item" data-notification-id="${n.id}" style="text-align:left;width:100%;background:transparent;border:0"><b>${esc(n.title)}${n.read_at?'':' · New'}</b><span>${esc(n.body||'')} · ${esc(n.created_at)}</span></button>`).join('');
+  const content=actionContent+personalContent||'<div class="notice-empty"><b>You are all caught up</b><span>There are no outstanding action items at the moment.</span></div>';
+  panel.innerHTML = `<div class="tool-panel-head"><b>Notifications</b><button type="button" class="icon-close" data-tool-close="notice-panel">×</button></div>${content}<p class="muted tool-footnote">School messages are delivered to your account. Refresh to check for updates.</p><button type="button" class="btn alt" id="notice-refresh">Refresh</button>`;
+  const dot = $('#notice-dot'); if (dot) dot.hidden = !items.length&&!personal.some(n=>!n.read_at);
+  panel.querySelectorAll('[data-notification-id]').forEach(btn=>btn.addEventListener('click',async()=>{try{await api('POST','/school/notifications/'+btn.dataset.notificationId+'/read',{});await openNotifications();}catch(e){toast(e.message,true);}}));
   $('#notice-refresh')?.addEventListener('click', openNotifications);
 }
 async function openHelp() {
@@ -546,6 +572,7 @@ function settleNavIndicator() { const end = Date.now() + 420; const tick = () =>
 
 function onUiClick(e) {
   const t = e.target; if (!t || !t.closest) return;
+  const pinButton=t.closest('#pin-toggle'); if(pinButton){setPref('pinned', !getPrefs().pinned); syncPin(); fillMenuPanel(); return;}
   const calcKey=t.closest('[data-calc]'); if(calcKey){calcInput(calcKey.dataset.calc);return;}
   const mobileNav = t.closest('#nav-mobile-toggle');
   if (mobileNav) { const nav = document.querySelector('#top-main-nav'); if (nav) { const open = nav.classList.toggle('mobile-open'); mobileNav.setAttribute('aria-expanded', String(open)); mobileNav.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation'); } return; }
@@ -620,7 +647,7 @@ function initUi() {
 /* ---------- navigation ---------- */
 const schoolNav = () => [
   { h: 'Overview' }, { to: '/', label: 'Dashboard', i: 'grid' }, { to: '/calculator', label: 'Calculator', i: 'calculator' },
-  { h: 'People' }, { to: '/students', label: 'Students', p: 'students.read', i: 'users' }, { to: '/family', label: 'My children', p: 'portal.family', i: 'heart' },
+  { h: 'People' }, { to: '/announcements', label: 'Announcements', i: 'megaphone' }, { to: '/exports', label: 'Data exports', p: 'students.read', i: 'download' }, { to: '/calendar', label: 'School calendar', i: 'calendar-days' }, { to: '/students', label: 'Students', p: 'students.read', i: 'users' }, { to: '/attendance', label: 'Daily attendance', p: 'academics.read', i: 'check' }, { to: '/marks', label: 'Marks and assessments', p: 'academics.read', i: 'chart' }, { to: '/reports', label: 'Report cards', p: 'academics.read', i: 'file' }, { to: '/teacher-assignments', label: 'Teaching assignments', p: 'users.manage', i: 'clipboard' }, { to: '/timetable', label: 'Class timetable', p: 'academics.read', i: 'calendar' }, { to: '/library', label: 'Library', p: 'library.read', i: 'book-open' }, { to: '/inventory', label: 'Inventory', p: 'inventory.read', i: 'boxes' }, { to: '/transport', label: 'Transport', p: 'transport.read', i: 'bus' }, { to: '/family', label: 'My children', p: 'portal.family', i: 'heart' },
   { h: 'Fees' }, { to: '/receipts/new', label: 'New receipt', p: 'finance.receipt', i: 'plus' }, { to: '/receipts', label: 'Receipts', p: 'finance.read', i: 'receipt' },
   { to: '/charges', label: 'Charge fees', p: 'finance.journal', i: 'cash' }, { to: '/outstanding', label: 'Outstanding balances', p: 'finance.read', i: 'list' },
   { h: 'Books' }, { to: '/cashbook', label: 'Cashbook', p: 'finance.read', i: 'book' }, { to: '/expenses', label: 'Expenses', p: 'finance.read', i: 'out' }, { to: '/trial-balance', label: 'Trial balance', p: 'finance.read', i: 'scale' }, { to: '/statements', label: 'Financial statements', p: 'finance.read', i: 'chart' },
@@ -670,7 +697,7 @@ document.addEventListener('keydown', (e) => {
 
 /* ---------- pin button and drag-to-move handle ---------- */
 function syncPin() { const b = document.querySelector('#pin-toggle'); if (!b) return; const on = getPrefs().pinned; b.setAttribute('aria-pressed', String(on)); const l = b.querySelector('.lbl'); if (l) l.textContent = on ? 'Pinned open' : 'Pin menu open'; }
-document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#pin-toggle')) { setPref('pinned', !getPrefs().pinned); syncPin(); fillMenuPanel(); } });
+
 document.addEventListener('pointerdown', (e) => {
   const g = e.target.closest && e.target.closest('#side-grip'); if (!g) return;
   e.preventDefault(); g.setPointerCapture(e.pointerId); g.classList.add('drag');
@@ -753,14 +780,25 @@ function loginPage() {
   $('#login').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      const d = formData(e.target), remember = !!d.remember; delete d.remember;
+      // Read the three credential controls explicitly. This avoids browser/FormData
+      // edge cases where a synthetic or autofilled submit omits named controls.
+      const d = {
+        schoolCode: String($('#f-schoolCode')?.value || '').trim().toUpperCase(),
+        username: String($('#f-username')?.value || '').trim(),
+        password: String($('#f-password')?.value || '')
+      };
+      const remember = !!$('#f-remember')?.checked;
+      if (!d.schoolCode || !d.username || !d.password) throw new Error('Enter your school code, username and password.');
       const r = await api('POST', '/auth/login', d);
       try { localStorage.setItem('sms.code', String(d.schoolCode).trim().toUpperCase()); if (remember) localStorage.setItem('sms.user', String(d.username).trim()); else localStorage.removeItem('sms.user'); } catch (err) { /* storage unavailable */ }
       state.csrf = r.csrfToken;
       await boot(++bootGeneration);
       if (!state.me) { const failure = state.sessionCheckError; throw new Error('Your password was accepted, but the server did not confirm the sign-in session' + (failure?.status ? ' (HTTP ' + failure.status + ')' : '') + (failure?.message ? ': ' + failure.message : '. Please try again.')); }
+      // Always open the Director/staff workspace at the dashboard after a successful sign-in.
+      // Calling render explicitly also handles the case where the browser hash is already '#/'.
       location.hash = '#/';
-      if (r.mustChangePassword) { await render(); changePasswordDialog(true); }
+      await render();
+      if (r.mustChangePassword) changePasswordDialog(true);
     } catch (err) { $('#err').textContent = err.message || 'Sign-in could not be completed. Please try again.'; }
   });
 }
@@ -771,7 +809,14 @@ function platformLoginPage() {
       <button class="btn wide" type="submit">Login</button><p class="err" id="err" role="alert"></p></form>`, '<div class="links"><a href="#/login">Back to school sign in</a></div>');
   $('#plogin').addEventListener('submit', async (e) => {
     e.preventDefault();
-    try { const r = await api('POST', '/auth/platform/login', formData(e.target)); state.csrf = r.csrfToken; await boot(++bootGeneration); if (!state.me) throw new Error('Your password was accepted, but the sign-in session could not be confirmed. Please refresh and try again.'); location.hash = '#/'; }
+    try {
+      const credentials = { email: String($('#f-email')?.value || '').trim(), password: String($('#f-password')?.value || '') };
+      if (!credentials.email || !credentials.password) throw new Error('Enter your email and password.');
+      const r = await api('POST', '/auth/platform/login', credentials);
+      state.csrf = r.csrfToken; await boot(++bootGeneration);
+      if (!state.me) throw new Error('Your password was accepted, but the sign-in session could not be confirmed. Please refresh and try again.');
+      location.hash = '#/'; await render();
+    }
     catch (err) { $('#err').textContent = err.message; }
   });
 }
@@ -865,7 +910,7 @@ function legalPage(kind) {
   document.title = p.title;
   const schoolName = shownName(state.shown || cleanTheme(DEFAULT_THEME));
   $('#app').innerHTML = `<div class="auth legal-page"><header class="legal-header"><a class="legal-brand" href="#/" aria-label="Back to sign in">${logoImg('logo')}<span><b>${esc(schoolName)}</b><small>School management system</small></span></a><a class="legal-back" href="#/login">Back to sign in</a></header><main class="box legal-doc"><div class="legal-heading"><p class="legal-kicker">SCHOOL INFORMATION</p><h1>${esc(p.title)}</h1><p class="legal-updated">Last updated: ${esc(LEGAL.updated)}</p></div><div class="legal-content">${p.body()}</div><footer class="legal-footer"><p>Questions about this page? Contact the school office or the platform operator.</p>${contactLine()}<div class="legal-footer-links">${legalLinksHtml()}</div><a class="legal-back-bottom" href="#/login">Return to sign in</a></footer></main></div>`;
-  window.scrollTo(0, 0);
+  try { window.scrollTo(0, 0); } catch (e) { /* scrolling is unavailable in some embedded browsers */ }
 }
 
 async function registerPage() {
@@ -1337,7 +1382,7 @@ async function appearancePage() {
     $('#photoprev').innerHTML = draft.loginImage ? `<img class="logo" src="${esc(draft.loginImage)}" alt="Current sign-in photo">` : '<span class="muted">No photo</span>';
     $('#photoclear').disabled = !draft.loginImage;
   };
-  const preview = () => { applyTheme(draft); const o = $('.side .org b'); if (o) o.textContent = shownName(state.shown); const p = $('#theme-preview-name'); if (p) p.textContent = shownName(draft); };
+  const preview = () => { applyTheme(draft); const o = $('.org-brand b'); if (o) o.textContent = shownName(state.shown); const p = $('#theme-preview-name'); if (p) p.textContent = shownName(draft); };
   sync();
   form.addEventListener('input', (e) => {
     const n = e.target.name; if (!n || !(n in draft)) return;
@@ -1377,10 +1422,17 @@ async function appearancePage() {
   });
 }
 
-const ROLE_RANK = { director: 100, headteacher: 80, deputy: 70, bursar: 50, secretary: 50, teacher: 40, parent: 10, student: 10 };
+const ROLE_RANK = { director: 100, headteacher: 80, deputy: 70, bursar: 50, secretary: 50, teacher: 40,
+  librarian: 35, storekeeper: 34, accountant: 33, transport_officer: 32, school_nurse: 31, support_staff: 30, parent: 10, student: 10 };
 const ROLE_INFO = { director: 'Full control of the school, including accounts and appearance', headteacher: 'Students, academics and a view of finance', deputy: 'Same as a headteacher',
-  bursar: 'Fees, receipts, cashbook and books', teacher: 'Marks and attendance', secretary: 'Admissions and announcements', parent: 'Sees the fee balances of their own children only', student: 'Sees their own records only' };
-const roleLabel = (r) => r.charAt(0).toUpperCase() + r.slice(1);
+  bursar: 'Fees, receipts, cashbook and books', teacher: 'Marks and attendance',
+  librarian: 'Library catalogue, book issues and returns only', storekeeper: 'Inventory items and stock movements only',
+  accountant: 'Read-only access to financial records and reports', transport_officer: 'School routes, vehicles and student transport only',
+  school_nurse: 'Read-only access to basic student records', support_staff: 'No default access to confidential school records; the Director can grant specific permissions',
+  secretary: 'Admissions and announcements', parent: 'Sees the fee balances of their own children only', student: 'Sees their own records only' };
+const ROLE_LABELS = { deputy: 'Deputy Headteacher', librarian: 'Librarian', storekeeper: 'Storekeeper', accountant: 'Accountant',
+  transport_officer: 'Transport Officer', school_nurse: 'School Nurse / Matron', support_staff: 'Support Staff' };
+const roleLabel = (r) => ROLE_LABELS[r] || r.charAt(0).toUpperCase() + r.slice(1);
 const assignableRoles = () => Object.keys(ROLE_RANK).filter((r) => state.me.role === 'director' || ROLE_RANK[r] < ROLE_RANK[state.me.role]);
 const canManageUser = (u) => u.id !== state.me.id && (state.me.role === 'director' || ROLE_RANK[u.role] < ROLE_RANK[state.me.role]);
 function genPassword() {
@@ -1491,9 +1543,9 @@ async function staffPage() {
 
 async function familyPage() {
   const { children } = await api('GET', '/school/family/children');
-  shell(pageHead('My children', 'Fee balances for the children linked to your account.') +
-    (children.length ? table([{ h: 'Admission no.' }, { h: 'Name' }, { h: 'Class' }, { h: 'Balance owed', r: 1 }, { h: '' }],
-      children.map((c) => `<tr><td>${esc(c.admission_no)}</td><td>${esc(c.first_name)} ${esc(c.last_name)}</td><td>${esc(c.class_name || '')}</td><td class="r">${money(c.balance_minor)}</td><td><button class="btn alt" data-l="${c.id}" data-n="${esc(c.first_name)}">View ledger</button></td></tr>`))
+  shell(pageHead('My children', 'View linked children, fee balances and published school reports.') +
+    (children.length ? table([{ h: 'Admission no.' }, { h: 'Name' }, { h: 'Class' }, { h: 'Balance owed', r: 1 }, { h: 'Records' }],
+      children.map((c) => `<tr><td>${esc(c.admission_no)}</td><td>${esc(c.first_name)} ${esc(c.last_name)}</td><td>${esc(c.class_name || '')}</td><td class="r">${money(c.balance_minor)}</td><td><button class="btn alt" data-l="${c.id}" data-n="${esc(c.first_name)}">Fee ledger</button> <button class="btn alt" data-report-child="${c.id}" data-n="${esc(c.first_name)}">Report cards</button> <button class="btn alt" data-receipts-child="${c.id}" data-n="${esc(c.first_name)}">Receipts</button></td></tr>`))
       : `<div class="panel">${empty('No children linked', 'Ask the school office to link your account to your children.')}</div>`));
   document.querySelectorAll('[data-l]').forEach((b) => b.addEventListener('click', async () => {
     try {
@@ -1501,6 +1553,20 @@ async function familyPage() {
       dialog(b.dataset.n + ': fee ledger', table([{ h: 'Date' }, { h: 'Description' }, { h: 'Amount', r: 1 }, { h: 'Balance', r: 1 }], l.entries.map((e) => `<tr><td>${day(e.created_at)}</td><td>${esc(e.description || e.entry_type)}</td><td class="r">${Number(e.amount_minor).toLocaleString('en-US')}</td><td class="r">${Number(e.running_balance_minor).toLocaleString('en-US')}</td></tr>`),
         `<tfoot><tr><td colspan="3">Balance owed</td><td class="r">${money(l.balanceMinor)}</td></tr></tfoot>`) + '<div class="foot"><button class="btn" data-close>Close</button></div>', { wide: true });
     } catch (e) { fail(e); }
+  }));
+  document.querySelectorAll('[data-receipts-child]').forEach((b) => b.addEventListener('click', async () => {
+    try {
+      const {receipts}=await api('GET',`/school/family/children/${b.dataset.receiptsChild}/receipts`);
+      const html=receipts.length?table([{h:'Date'},{h:'Receipt'},{h:'Payment method'},{h:'Allocated to child',r:1},{h:''}],receipts.map(r=>'<tr><td>'+esc(day(r.received_on))+'</td><td>'+esc(r.receipt_no)+'</td><td>'+esc(r.method.replace(/_/g,' '))+'</td><td class="r">'+money(r.allocated_minor)+'</td><td><a href="#/verify/'+encodeURIComponent(r.verify_code)+'">View receipt</a></td></tr>')):'<p class="muted">No posted receipts are linked to this child yet.</p>';
+      dialog(b.dataset.n+': payment receipts',html+'<div class="foot"><button class="btn" data-close>Close</button></div>',{wide:true});
+    }catch(e){fail(e);}
+  }));
+  document.querySelectorAll('[data-report-child]').forEach((b) => b.addEventListener('click', async () => {
+    try {
+      const {reportCards}=await api('GET',`/school/family/children/${b.dataset.reportChild}/report-cards`);
+      const html=reportCards.length?reportCards.map(r=>`<section class="panel"><h3>${esc(r.year_name)} · ${esc(r.term_name)}</h3><p><b>Overall:</b> ${esc(r.summary.overallAverage===null?'Not graded':r.summary.overallAverage+'%')} · <b>Grade:</b> ${esc(r.summary.overallGrade||'—')}</p>${table([{h:'Subject'},{h:'Average',r:1},{h:'Grade'},{h:'Remark'}],r.summary.subjects.map(s=>`<tr><td>${esc(s.subjectName)}</td><td class="r">${esc(s.average+'%')}</td><td>${esc(s.grade)}</td><td>${esc(s.remark)}</td></tr>`))}<p>${esc(r.teacher_comment||'')}</p><p>${esc(r.head_comment||'')}</p></section>`).join(''):'<p class="muted">No report cards have been published yet.</p>';
+      dialog(b.dataset.n+': published report cards',html+'<div class="foot"><button class="btn" data-close>Close</button></div>',{wide:true});
+    }catch(e){fail(e);}
   }));
 }
 
@@ -1692,10 +1758,292 @@ function calcInput(action) {
   }
   show();
 }
+async function attendancePage() {
+  const classes = (await api('GET', '/school/classes')).classes || [];
+  const q = query(), selectedClass = q.get('classId') || String(classes[0]?.id || '');
+  const day = q.get('day') || todayStr();
+  const options = classes.map(c => `<option value="${c.id}" ${String(c.id)===selectedClass?'selected':''}>${esc(c.name)}${c.stream?' · '+esc(c.stream):''}</option>`).join('');
+  shell(pageHead('Daily attendance', 'Record and review each class register by date.') +
+    (classes.length ? `<form class="toolbar panel" id="attendance-filter">
+      <div class="field"><label for="attendance-class">Class</label><select id="attendance-class" name="classId" required>${options}</select></div>
+      <div class="field"><label for="attendance-day">Date</label><input id="attendance-day" name="day" type="date" value="${esc(day)}" required></div>
+      <div><button class="btn" type="submit">Load register</button></div>
+    </form><div id="attendance-register" class="panel"><p class="muted">Loading register…</p></div>`
+    : `<div class="panel">${empty('No classes yet', 'Create classes in School setup before recording attendance.')}</div>`));
+  if (!classes.length) return;
+  const load = async () => {
+    const classId = $('#attendance-class').value, date = $('#attendance-day').value;
+    if (!date) return;
+    location.hash = `#/attendance?classId=${encodeURIComponent(classId)}&day=${encodeURIComponent(date)}`;
+    const host = $('#attendance-register');
+    host.innerHTML = '<p class="muted">Loading register…</p>';
+    try {
+      const data = await api('GET', `/school/attendance?classId=${encodeURIComponent(classId)}&day=${encodeURIComponent(date)}`);
+      if (!data.students.length) { host.innerHTML = `<p class="muted">${esc(data.class.name)} has no active students for this register.</p>`; return; }
+      host.innerHTML = `<div class="head"><div><h2>${esc(data.class.name)}${data.class.stream?' · '+esc(data.class.stream):''}</h2><p class="muted">${esc(date)} · ${data.students.length} students</p></div><span class="tag">${data.students.filter(x=>x.status).length} marked</span></div>
+        <form id="attendance-form"><div class="table-wrap"><table><thead><tr><th>Admission no.</th><th>Student</th><th>Attendance</th></tr></thead><tbody>${data.students.map(st=>`<tr><td>${esc(st.admission_no)}</td><td>${esc([st.first_name,st.other_names,st.last_name].filter(Boolean).join(' '))}</td><td><select data-attendance-student="${st.id}" aria-label="Attendance for ${esc(st.first_name)} ${esc(st.last_name)}" ${can('attendance.write')?'':'disabled'}>
+          ${[['','Not marked'],['present','Present'],['absent','Absent'],['late','Late'],['excused','Excused']].map(([v,l])=>`<option value="${v}" ${(st.status||'')===v?'selected':''}>${l}</option>`).join('')}
+        </select></td></tr>`).join('')}</tbody></table></div>
+        ${can('attendance.write')?'<div class="actions spaced"><button class="btn" type="submit">Save attendance</button></div>':'<p class="muted spaced">You have read-only access to this register.</p>'}
+        <p class="err" id="attendance-error" role="alert"></p></form>`;
+      const form = $('#attendance-form');
+      if (form && can('attendance.write')) form.addEventListener('submit', async e => {
+        e.preventDefault();
+        const records = [...form.querySelectorAll('[data-attendance-student]')].filter(x=>x.value).map(x=>({studentId:Number(x.dataset.attendanceStudent),status:x.value}));
+        if (!records.length) { $('#attendance-error').textContent='Choose an attendance status for at least one student.'; return; }
+        const button=form.querySelector('button[type="submit"]'); button.disabled=true;
+        try { const result=await api('POST','/school/attendance/bulk',{classId:Number(classId),day:date,records}); if(result.queued) toast('Attendance saved on this device and will sync when you reconnect.'); else { toast(`Saved attendance for ${result.saved} students.`); await loadRegisterOnly(); } }
+        catch(err) { $('#attendance-error').textContent=err.message; }
+        finally { button.disabled=false; }
+      });
+    } catch (err) { host.innerHTML=`<p class="err" role="alert">${esc(err.message)}</p>`; }
+  };
+  const loadRegisterOnly = async () => {
+    const data = await api('GET', `/school/attendance?classId=${encodeURIComponent($('#attendance-class').value)}&day=${encodeURIComponent($('#attendance-day').value)}`);
+    const selects = [...document.querySelectorAll('[data-attendance-student]')];
+    for (const select of selects) {
+      const row=data.students.find(x=>String(x.id)===select.dataset.attendanceStudent);
+      if (row) select.value=row.status || '';
+    }
+  };
+  $('#attendance-filter').addEventListener('submit', e => { e.preventDefault(); load(); });
+  await load();
+}
+async function marksPage() {
+  const [{ classes }, { terms }, { subjects }, { assessments }] = await Promise.all([
+    api('GET','/school/classes'), api('GET','/school/academic/terms'),
+    api('GET','/school/academic/subjects'), api('GET','/school/academic/assessments')
+  ]);
+  const q=query(), classId=q.get('classId')||String(classes[0]?.id||''), termId=q.get('termId')||String(terms.find(t=>t.is_current)?.id||terms[0]?.id||'');
+  const selected=assessments.find(a=>String(a.id)===q.get('assessmentId')) || assessments.find(a=>String(a.class_id)===classId&&String(a.term_id)===termId) || assessments[0];
+  const options=(rows, val, label, current)=>rows.map(x=>'<option value="'+esc(x[val])+'" '+(String(x[val])===String(current)?'selected':'')+'>'+esc(label(x))+'</option>').join('');
+  shell(pageHead('Marks and assessments','Create class assessments, enter scores and review saved marks.')+
+    '<div class="panel"><form id="marks-filter" class="toolbar">'+
+    '<div class="field"><label for="marks-class">Class</label><select id="marks-class" name="classId">'+options(classes,'id',x=>x.name+(x.stream?' · '+x.stream:''),classId)+'</select></div>'+
+    '<div class="field"><label for="marks-term">Academic term</label><select id="marks-term" name="termId">'+options(terms,'id',x=>x.year+' · '+x.name,termId)+'</select></div>'+
+    '<div class="field"><label for="marks-assessment">Assessment</label><select id="marks-assessment" name="assessmentId">'+options(assessments.filter(a=>String(a.class_id)===classId&&String(a.term_id)===termId),'id',x=>x.subject_name+' · '+x.name,selected?.id||'')+'</select></div>'+
+    '<div><button class="btn" type="submit">Load marks</button></div></form></div>'+
+    (can('marks.write')?'<section class="panel"><h2>Create assessment</h2><form id="assessment-create" class="grid">'+
+      '<div class="field"><label>Assessment name</label><input name="name" required maxlength="100" placeholder="Mid-term test"></div>'+
+      '<div class="field"><label>Subject</label><select name="subjectId" required>'+options(subjects,'id',x=>x.name,subjects[0]?.id)+'</select></div>'+
+      '<div class="field"><label>Maximum score</label><input name="maxScore" type="number" min="1" max="10000" step="0.5" value="100" required></div>'+
+      '<div class="field"><label>Weight</label><input name="weight" type="number" min="0.1" max="100" step="0.1" value="1" required></div>'+
+      '<button class="btn" type="submit">Create assessment</button><p class="err" id="assessment-error" role="alert"></p></form></section>':'')+
+    '<section class="panel" id="marks-workspace"><p class="muted">Loading marks…</p></section>');
+  const filter=$('#marks-filter'), classSel=$('#marks-class'), termSel=$('#marks-term'), assessSel=$('#marks-assessment');
+  const refreshAssessments=async()=>{
+    const fresh=(await api('GET','/school/academic/assessments?classId='+encodeURIComponent(classSel.value)+'&termId='+encodeURIComponent(termSel.value))).assessments;
+    assessSel.innerHTML=options(fresh,'id',x=>x.subject_name+' · '+x.name,fresh[0]?.id||'');
+    return fresh;
+  };
+  classSel.addEventListener('change',refreshAssessments); termSel.addEventListener('change',refreshAssessments);
+  filter.addEventListener('submit',e=>{e.preventDefault();location.hash='#/marks?classId='+encodeURIComponent(classSel.value)+'&termId='+encodeURIComponent(termSel.value)+'&assessmentId='+encodeURIComponent(assessSel.value);});
+  const create=$('#assessment-create');
+  if(create) create.addEventListener('submit',async e=>{
+    e.preventDefault(); const d=Object.fromEntries(new FormData(create).entries());
+    try { const a=await api('POST','/school/academic/assessments',{...d,classId:Number(classSel.value),termId:Number(termSel.value),subjectId:Number(d.subjectId),maxScore:Number(d.maxScore),weight:Number(d.weight)}); toast('Assessment created.'); location.hash='#/marks?classId='+classSel.value+'&termId='+termSel.value+'&assessmentId='+a.id; }
+    catch(err){$('#assessment-error').textContent=err.message;}
+  });
+  const load=async()=>{
+    const id=assessSel.value||selected?.id, host=$('#marks-workspace');
+    if(!id){host.innerHTML='<p class="muted">No assessment exists for this class and term. Create one above first.</p>';return;}
+    try{
+      const data=await api('GET','/school/academic/assessments/'+encodeURIComponent(id)+'/marks');
+      host.innerHTML='<div class="head"><div><h2>'+esc(data.assessment.name)+'</h2><p class="muted">'+esc(data.assessment.max_score)+' maximum marks · '+data.students.length+' students</p></div></div>'+
+        (data.students.length?'<form id="marks-form"><div class="table-wrap"><table><thead><tr><th>Admission no.</th><th>Student</th><th>Score / '+esc(data.assessment.max_score)+'</th></tr></thead><tbody>'+
+        data.students.map(s=>'<tr><td>'+esc(s.admission_no)+'</td><td>'+esc(s.first_name+' '+s.last_name)+'</td><td><input type="number" min="0" max="'+esc(data.assessment.max_score)+'" step="0.5" data-mark-student="'+s.id+'" value="'+(s.score===null?'':esc(s.score))+'" '+(can('marks.write')?'':'disabled')+' aria-label="Score for '+esc(s.first_name+' '+s.last_name)+'"></td></tr>').join('')+
+        '</tbody></table></div>'+(can('marks.write')?'<div class="actions spaced"><button class="btn" type="submit">Save marks</button></div>':'<p class="muted">Read-only marks access.</p>')+'<p class="err" id="marks-error" role="alert"></p></form>':'<p class="muted">No active students in this class.</p>');
+      $('#marks-form')?.addEventListener('submit',async ev=>{
+        ev.preventDefault();const records=[...host.querySelectorAll('[data-mark-student]')].filter(x=>x.value!=='').map(x=>({studentId:Number(x.dataset.markStudent),score:Number(x.value)}));
+        if(!records.length){$('#marks-error').textContent='Enter at least one score.';return;}
+        const btn=host.querySelector('button[type=submit]');btn.disabled=true;
+        try{const r=await api('POST','/school/academic/assessments/'+encodeURIComponent(id)+'/marks',{records});if(r.queued)toast('Marks saved on this device and will sync when you reconnect.');else toast('Saved marks for '+r.saved+' students.');}
+        catch(err){$('#marks-error').textContent=err.message;}finally{btn.disabled=false;}
+      });
+    }catch(err){host.innerHTML='<p class="err" role="alert">'+esc(err.message)+'</p>';}
+  };
+  await load();
+}
+async function reportCardsPage() {
+  const [{classes},{terms},{scales}]=await Promise.all([
+    api('GET','/school/classes'),api('GET','/school/academic/terms'),api('GET','/school/academic/grading-scales')
+  ]);
+  const q=query(), classId=q.get('classId')||String(classes[0]?.id||''), termId=q.get('termId')||String(terms.find(t=>t.is_current)?.id||terms[0]?.id||'');
+  const opts=(rows,value,label,current)=>rows.map(x=>'<option value="'+esc(x[value])+'" '+(String(x[value])===String(current)?'selected':'')+'>'+esc(label(x))+'</option>').join('');
+  shell(pageHead('Report cards','Generate term results, review comments and publish reports to the parent portal.')+
+    '<section class="panel"><form id="reports-filter" class="toolbar">'+
+    '<div class="field"><label>Class</label><select id="report-class">'+opts(classes,'id',x=>x.name+(x.stream?' · '+x.stream:''),classId)+'</select></div>'+
+    '<div class="field"><label>Term</label><select id="report-term">'+opts(terms,'id',x=>x.year+' · '+x.name,termId)+'</select></div>'+
+    (can('reports.publish')?'<div class="field"><label>Grading scale</label><select id="report-scale">'+opts(scales,'id',x=>x.name,scales[0]?.id)+'</select></div><button class="btn" type="submit">Generate report cards</button>':'')+
+    '</form><p class="muted">Reports use the weighted assessment scores recorded for each subject. Check your grading scale before publishing.</p><p class="err" id="report-error" role="alert"></p></section>'+
+    (can('school.manage')?'<section class="panel"><h2>Create a grading scale</h2><p class="muted">Set your school’s own grade boundaries. The suggested labels can be changed.</p><form id="grade-scale" class="grid">'+
+      '<div class="field"><label>Scale name</label><input name="name" required maxlength="80" placeholder="School term scale"></div>'+
+      '<div class="field"><label>Grade A minimum</label><input name="aMin" type="number" min="0" max="100" step="0.01" value="80" required></div>'+
+      '<div class="field"><label>Grade B minimum</label><input name="bMin" type="number" min="0" max="100" step="0.01" value="70" required></div>'+
+      '<div class="field"><label>Grade C minimum</label><input name="cMin" type="number" min="0" max="100" step="0.01" value="60" required></div>'+
+      '<div class="field"><label>Grade D minimum</label><input name="dMin" type="number" min="0" max="100" step="0.01" value="50" required></div>'+
+      '<button class="btn alt" type="submit">Save grading scale</button><p class="err" id="scale-error" role="alert"></p></form></section>':'')+
+    '<section class="panel" id="report-list"><p class="muted">Loading report cards…</p></section>');
+  const load=async()=>{
+    const c=$('#report-class').value,t=$('#report-term').value;
+    const host=$('#report-list');
+    try{
+      const data=await api('GET','/school/academic/report-cards?classId='+encodeURIComponent(c)+'&termId='+encodeURIComponent(t));
+      host.innerHTML='<h2>'+esc(data.term.name)+' · Report cards</h2>'+
+      (data.reportCards.length?'<div class="table-wrap"><table><thead><tr><th>Admission no.</th><th>Student</th><th>Average</th><th>Grade</th><th>Status</th><th>Action</th></tr></thead><tbody>'+
+      data.reportCards.map(r=>'<tr><td>'+esc(r.admission_no)+'</td><td>'+esc(r.first_name+' '+r.last_name)+'</td><td>'+(r.summary.overallAverage===null?'—':esc(r.summary.overallAverage+'%'))+'</td><td>'+esc(r.summary.overallGrade||'—')+'</td><td>'+(r.published?'<span class="tag ok">Published</span>':'<span class="tag">Draft</span>')+'</td><td>'+(can('reports.publish')&&!r.published?'<button class="btn alt" type="button" data-publish-report="'+r.id+'">Publish</button>':'')+'</td></tr>').join('')+
+      '</tbody></table></div>':'<p class="muted">No report cards generated for this class and term yet.</p>');
+      host.querySelectorAll('[data-publish-report]').forEach(btn=>btn.addEventListener('click',async()=>{
+        btn.disabled=true;try{await api('POST','/school/academic/report-cards/'+btn.dataset.publishReport+'/publish',{});toast('Report card published to the parent portal.');await load();}catch(err){btn.disabled=false;$('#report-error').textContent=err.message;}
+      }));
+    }catch(err){host.innerHTML='<p class="err">'+esc(err.message)+'</p>';}
+  };
+  $('#reports-filter').addEventListener('submit',async e=>{
+    e.preventDefault();
+    if(!can('reports.publish')) return;
+    try{await api('POST','/school/academic/report-cards/generate',{classId:Number($('#report-class').value),termId:Number($('#report-term').value),scaleId:Number($('#report-scale').value)});toast('Report cards generated as drafts. Review before publishing.');await load();}
+    catch(err){$('#report-error').textContent=err.message;}
+  });
+  const scaleForm=$('#grade-scale');
+  if(scaleForm) scaleForm.addEventListener('submit',async e=>{
+    e.preventDefault();const d=Object.fromEntries(new FormData(scaleForm).entries()), a=Number(d.aMin),b=Number(d.bMin),c=Number(d.cMin),v=Number(d.dMin);
+    try{
+      if(!(a>b&&b>c&&c>v&&v>0)) throw new Error('Set descending grade boundaries above zero.');
+      const bands=[{minScore:a,maxScore:100,grade:'A'},{minScore:b,maxScore:Number((a-0.01).toFixed(2)),grade:'B'},{minScore:c,maxScore:Number((b-0.01).toFixed(2)),grade:'C'},{minScore:v,maxScore:Number((c-0.01).toFixed(2)),grade:'D'},{minScore:0,maxScore:Number((v-0.01).toFixed(2)),grade:'E'}];
+      await api('POST','/school/academic/grading-scales',{name:d.name,bands});toast('Grading scale saved.');location.hash='#/reports?classId='+$('#report-class').value+'&termId='+$('#report-term').value;
+    }catch(err){$('#scale-error').textContent=err.message;}
+  });
+  await load();
+}
+async function teacherAssignmentsPage() {
+  const [{users},{classes},{subjects},{assignments}]=await Promise.all([
+    api('GET','/school/users'),api('GET','/school/classes'),api('GET','/school/academic/subjects'),api('GET','/school/teacher-assignments')
+  ]);
+  const teachers=users.filter(u=>u.role==='teacher'&&u.status==='active');
+  const options=(rows,val,label)=>rows.map(x=>'<option value="'+esc(x[val])+'">'+esc(label(x))+'</option>').join('');
+  shell(pageHead('Teaching assignments','Assign teachers to their classes and subjects. These assignments control their attendance and marks access.')+
+    (teachers.length&&classes.length?'<section class="panel"><h2>New assignment</h2><form id="teacher-assignment" class="grid">'+
+      '<div class="field"><label>Teacher</label><select name="teacherUserId" required>'+options(teachers,'id',x=>x.full_name)+'</select></div>'+
+      '<div class="field"><label>Class</label><select name="classId" required>'+options(classes,'id',x=>x.name+(x.stream?' · '+x.stream:''))+'</select></div>'+
+      '<div class="field"><label>Subject</label><select name="subjectId"><option value="">Class teacher / all-subject attendance</option>'+options(subjects,'id',x=>x.name)+'</select></div>'+
+      '<label class="check"><input type="checkbox" name="isClassTeacher"> Class teacher</label>'+
+      '<button class="btn" type="submit">Save assignment</button><p class="err" id="assignment-error" role="alert"></p></form></section>':'<section class="panel"><p class="muted">Create an active teacher account and at least one class before assigning teaching duties.</p></section>')+
+    '<section class="panel" id="assignment-list"><h2>Current assignments</h2>'+
+    (assignments.length?table([{h:'Teacher'},{h:'Class'},{h:'Subject'},{h:'Role'},{h:''}],assignments.map(a=>'<tr><td>'+esc(a.teacher_name)+'</td><td>'+esc(a.class_name+(a.stream?' · '+a.stream:''))+'</td><td>'+esc(a.subject_name||'All subjects')+'</td><td>'+(a.is_class_teacher?'Class teacher':'Subject teacher')+'</td><td><button class="btn danger" type="button" data-remove-assignment="'+a.id+'">Remove</button></td></tr>')):'<p class="muted">No teacher assignments yet.</p>')+'</section>');
+  $('#teacher-assignment')?.addEventListener('submit',async e=>{
+    e.preventDefault();const d=formData(e.target);
+    try{await api('POST','/school/teacher-assignments',{...d,teacherUserId:Number(d.teacherUserId),classId:Number(d.classId),subjectId:d.subjectId||null,isClassTeacher:!!e.target.querySelector('[name=isClassTeacher]').checked});toast('Teacher assignment saved.');render();}
+    catch(err){$('#assignment-error').textContent=err.message;}
+  });
+  document.querySelectorAll('[data-remove-assignment]').forEach(btn=>btn.addEventListener('click',async()=>{
+    if(!confirm('Remove this teacher assignment?'))return;
+    try{await api('DELETE','/school/teacher-assignments/'+btn.dataset.removeAssignment);toast('Assignment removed.');render();}
+    catch(err){fail(err);}
+  }));
+}
+async function timetablePage() {
+  const [{classes},{subjects},{entries}] = await Promise.all([
+    api('GET','/school/classes'),api('GET','/school/academic/subjects'),api('GET','/school/timetable')
+  ]);
+  const users = can('timetable.manage') ? (await api('GET','/school/users')).users || [] : [];
+  const teachers = users.filter(u=>u.role==='teacher'&&u.status==='active');
+  const days=['','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+  const opts=(rows,val,label)=>rows.map(x=>'<option value="'+esc(x[val])+'">'+esc(label(x))+'</option>').join('');
+  const form = can('timetable.manage') && classes.length && subjects.length
+    ? '<section class="panel"><h2>Add a lesson</h2><form id="timetable-form" class="grid">'+
+      '<div class="field"><label>Class</label><select name="classId" required>'+opts(classes,'id',x=>x.name+(x.stream?' · '+x.stream:''))+'</select></div>'+
+      '<div class="field"><label>Subject</label><select name="subjectId" required>'+opts(subjects,'id',x=>x.name)+'</select></div>'+
+      '<div class="field"><label>Teacher</label><select name="teacherUserId"><option value="">Not assigned</option>'+opts(teachers,'id',x=>x.full_name)+'</select></div>'+
+      '<div class="field"><label>Day</label><select name="weekday" required>'+days.slice(1).map((d,i)=>'<option value="'+(i+1)+'">'+d+'</option>').join('')+'</select></div>'+
+      '<div class="field"><label>Starts</label><input name="startsAt" type="time" required></div>'+
+      '<div class="field"><label>Ends</label><input name="endsAt" type="time" required></div>'+
+      '<div class="field"><label>Room</label><input name="room" maxlength="80" placeholder="e.g. Room 4"></div>'+
+      '<button class="btn" type="submit">Save lesson</button><p class="err" id="timetable-error" role="alert"></p></form></section>'
+    : '';
+  const rows = entries.map(e=>'<tr><td>'+days[e.weekday]+'</td><td>'+esc(e.starts_at)+'–'+esc(e.ends_at)+'</td><td>'+esc(e.class_name+(e.stream?' · '+e.stream:''))+'</td><td>'+esc(e.subject_name)+'</td><td>'+esc(e.teacher_name||'Unassigned')+'</td><td>'+esc(e.room||'—')+'</td>'+(can('timetable.manage')?'<td><button class="btn danger small" data-timetable-delete="'+e.id+'">Remove</button></td>':'')+'</tr>').join('');
+  shell(pageHead('Class timetable','Weekly lesson schedules, with class and teacher clash protection.')+
+    form+'<section class="panel"><h2>Weekly timetable</h2>'+
+    (entries.length?table([{h:'Day'},{h:'Time'},{h:'Class'},{h:'Subject'},{h:'Teacher'},{h:'Room'},...(can('timetable.manage')?[{h:''}]:[])],rows):empty('No lessons scheduled','Add lessons to build the weekly timetable.'))+'</section>');
+  const formEl=$('#timetable-form');
+  if(formEl) formEl.addEventListener('submit',async e=>{
+    e.preventDefault();const b=Object.fromEntries(new FormData(formEl).entries());
+    try{await api('POST','/school/timetable',b);toast('Lesson saved');await timetablePage();}
+    catch(err){const el=$('#timetable-error');if(el)el.textContent=err.message;else fail(err);}
+  });
+  document.querySelectorAll('[data-timetable-delete]').forEach(btn=>btn.addEventListener('click',async()=>{
+    if(!confirm('Remove this lesson from the timetable?'))return;
+    try{await api('DELETE','/school/timetable/'+btn.dataset.timetableDelete);toast('Lesson removed');await timetablePage();}catch(e){fail(e);}
+  }));
+}
+async function libraryPage() {
+  const [{books},{loans}] = await Promise.all([api('GET','/school/library/books'),api('GET','/school/library/loans')]);
+  const students=can('students.read')?(await api('GET','/school/students')).students||[]:[];
+  const options=(rows,val,label)=>rows.map(x=>'<option value="'+esc(x[val])+'">'+esc(label(x))+'</option>').join('');
+  const form=can('library.manage')?'<section class="panel"><h2>Add a book</h2><form id="library-book" class="grid"><div class="field"><label>Title</label><input name="title" required maxlength="160"></div><div class="field"><label>Author</label><input name="author" maxlength="120"></div><div class="field"><label>ISBN</label><input name="isbn" maxlength="40"></div><div class="field"><label>Category</label><input name="category" maxlength="80"></div><div class="field"><label>Copies</label><input name="totalCopies" type="number" min="1" value="1" required></div><button class="btn">Add book</button></form></section>'+
+    (students.length?'<section class="panel"><h2>Issue a book</h2><form id="library-loan" class="grid"><div class="field"><label>Book</label><select name="bookId" required>'+options(books.filter(b=>b.available_copies>0),'id',b=>b.title+' ('+b.available_copies+' available)')+'</select></div><div class="field"><label>Student</label><select name="studentId" required>'+options(students,'id',s=>s.first_name+' '+s.last_name+' · '+s.admission_no)+'</select></div><div class="field"><label>Issue date</label><input name="issuedOn" type="date" value="'+todayStr()+'" required></div><div class="field"><label>Due date</label><input name="dueOn" type="date" required></div><button class="btn">Issue book</button></form></section>':''):'';
+  shell(pageHead('Library','Catalogue, book availability and student borrowing records.')+form+
+    '<section class="panel"><h2>Catalogue</h2>'+(books.length?table([{h:'Title'},{h:'Author'},{h:'ISBN'},{h:'Copies',r:1},{h:'Available',r:1}],books.map(b=>'<tr><td>'+esc(b.title)+'</td><td>'+esc(b.author||'—')+'</td><td>'+esc(b.isbn||'—')+'</td><td class="r">'+b.total_copies+'</td><td class="r">'+b.available_copies+'</td></tr>').join('')):empty('No books yet','Add the school library catalogue.'))+'</section>'+
+    '<section class="panel"><h2>Loans</h2>'+(loans.length?table([{h:'Book'},{h:'Student'},{h:'Issued'},{h:'Due'},{h:'Status'},...(can('library.manage')?[{h:''}]:[])],loans.map(l=>'<tr><td>'+esc(l.book_title)+'</td><td>'+esc(l.first_name+' '+l.last_name+' · '+l.admission_no)+'</td><td>'+esc(l.issued_on)+'</td><td>'+esc(l.due_on)+'</td><td>'+(l.returned_on?'Returned · '+esc(l.returned_on):'On loan')+'</td>'+(can('library.manage')&&!l.returned_on?'<td><button class="btn small" data-library-return="'+l.id+'">Mark returned</button></td>':'')+'</tr>').join('')):empty('No loans recorded','Issued books will appear here.'))+'</section>');
+  const bookForm=$('#library-book');if(bookForm)bookForm.addEventListener('submit',async e=>{e.preventDefault();try{await api('POST','/school/library/books',Object.fromEntries(new FormData(bookForm)));toast('Book added');await libraryPage();}catch(err){fail(err);}});
+  const loanForm=$('#library-loan');if(loanForm)loanForm.addEventListener('submit',async e=>{e.preventDefault();try{await api('POST','/school/library/loans',Object.fromEntries(new FormData(loanForm)));toast('Book issued');await libraryPage();}catch(err){fail(err);}});
+  document.querySelectorAll('[data-library-return]').forEach(btn=>btn.addEventListener('click',async()=>{try{await api('POST','/school/library/loans/'+btn.dataset.libraryReturn+'/return',{});toast('Book returned');await libraryPage();}catch(err){fail(err);}}));
+}
+async function inventoryPage() {
+  const [{items},{movements}]=await Promise.all([api('GET','/school/inventory/items'),api('GET','/school/inventory/movements')]);
+  const form=can('inventory.manage')?'<section class="panel"><h2>Add an inventory item</h2><form id="inventory-item" class="grid"><div class="field"><label>Item name</label><input name="name" required maxlength="140"></div><div class="field"><label>SKU</label><input name="sku" maxlength="40"></div><div class="field"><label>Category</label><input name="category" maxlength="80"></div><div class="field"><label>Unit</label><input name="unit" value="unit" maxlength="30"></div><div class="field"><label>Reorder level</label><input name="reorderLevel" type="number" min="0" value="0"></div><button class="btn">Add item</button></form></section>'+
+    (items.length?'<section class="panel"><h2>Record stock movement</h2><form id="inventory-movement" class="grid"><div class="field"><label>Item</label><select name="itemId" required>'+items.map(i=>'<option value="'+i.id+'">'+esc(i.name)+' · '+i.quantity_on_hand+' '+esc(i.unit)+'</option>').join('')+'</select></div><div class="field"><label>Movement</label><select name="direction"><option value="in">Stock received</option><option value="out">Stock issued</option></select></div><div class="field"><label>Quantity</label><input name="quantity" type="number" min="1" required></div><div class="field"><label>Reason</label><input name="reason" maxlength="200"></div><button class="btn">Save movement</button></form></section>':''):'';
+  shell(pageHead('Inventory','Track school supplies, stock received, stock issued and reorder levels.')+form+
+    '<section class="panel"><h2>Stock on hand</h2>'+(items.length?table([{h:'Item'},{h:'SKU'},{h:'Category'},{h:'Quantity',r:1},{h:'Reorder at',r:1},{h:'Status'}],items.map(i=>'<tr><td>'+esc(i.name)+'</td><td>'+esc(i.sku||'—')+'</td><td>'+esc(i.category||'—')+'</td><td class="r">'+i.quantity_on_hand+' '+esc(i.unit)+'</td><td class="r">'+i.reorder_level+'</td><td>'+(i.quantity_on_hand<=i.reorder_level?'<span class="badge">Reorder</span>':'In stock')+'</td></tr>').join('')):empty('No inventory items','Add supplies and equipment to track their stock.'))+'</section>'+
+    '<section class="panel"><h2>Recent movements</h2>'+(movements.length?table([{h:'Date'},{h:'Item'},{h:'Movement'},{h:'Quantity',r:1},{h:'Reason'},{h:'Recorded by'}],movements.map(m=>'<tr><td>'+esc(m.created_at)+'</td><td>'+esc(m.item_name)+'</td><td>'+esc(m.direction==='in'?'Received':'Issued')+'</td><td class="r">'+m.quantity+'</td><td>'+esc(m.reason||'—')+'</td><td>'+esc(m.created_by_name||'—')+'</td></tr>').join('')):empty('No stock movements','Receipts and issues will be listed here.'))+'</section>');
+  const itemForm=$('#inventory-item');if(itemForm)itemForm.addEventListener('submit',async e=>{e.preventDefault();try{await api('POST','/school/inventory/items',Object.fromEntries(new FormData(itemForm)));toast('Inventory item added');await inventoryPage();}catch(err){fail(err);}});
+  const moveForm=$('#inventory-movement');if(moveForm)moveForm.addEventListener('submit',async e=>{e.preventDefault();try{await api('POST','/school/inventory/movements',Object.fromEntries(new FormData(moveForm)));toast('Stock movement saved');await inventoryPage();}catch(err){fail(err);}});
+}
+async function transportPage() {
+  const [{routes},{vehicles},{assignments}]=await Promise.all([api('GET','/school/transport/routes'),api('GET','/school/transport/vehicles'),api('GET','/school/transport/assignments')]);
+  const students=can('students.read')?(await api('GET','/school/students')).students||[]:[];
+  const users=can('transport.manage')?(await api('GET','/school/users')).users||[]:[];
+  const teachers=users.filter(u=>u.status==='active');
+  const options=(rows,val,label)=>rows.map(x=>'<option value="'+esc(x[val])+'">'+esc(label(x))+'</option>').join('');
+  const form=can('transport.manage')?'<section class="panel"><h2>Add route</h2><form id="transport-route" class="grid"><div class="field"><label>Route name</label><input name="name" required maxlength="100"></div><div class="field"><label>Pickup points</label><input name="pickupPoints" maxlength="1000" placeholder="Stop 1, Stop 2"></div><div class="field"><label>Term fare (UGX)</label><input name="fareMinor" type="number" min="0" value="0"></div><button class="btn">Save route</button></form></section>'+
+    '<section class="panel"><h2>Add vehicle</h2><form id="transport-vehicle" class="grid"><div class="field"><label>Registration number</label><input name="registrationNo" required maxlength="30"></div><div class="field"><label>Seating capacity</label><input name="capacity" type="number" min="1" max="100" required></div><div class="field"><label>Driver</label><select name="driverUserId"><option value="">Not assigned</option>'+options(teachers,'id',u=>u.full_name)+'</select></div><button class="btn">Save vehicle</button></form></section>'+
+    (students.length&&routes.length?'<section class="panel"><h2>Assign student to transport</h2><form id="transport-assignment" class="grid"><div class="field"><label>Student</label><select name="studentId" required>'+options(students,'id',s=>s.first_name+' '+s.last_name+' · '+s.admission_no)+'</select></div><div class="field"><label>Route</label><select name="routeId" required>'+options(routes.filter(r=>r.is_active),'id',r=>r.name)+'</select></div><div class="field"><label>Vehicle</label><select name="vehicleId"><option value="">Not assigned</option>'+options(vehicles.filter(v=>v.is_active&&v.assigned_students<v.capacity),'id',v=>v.registration_no+' ('+v.assigned_students+'/'+v.capacity+')')+'</select></div><div class="field"><label>Pickup point</label><input name="pickupPoint" maxlength="120"></div><div class="field"><label>Starts on</label><input name="startsOn" type="date" value="'+todayStr()+'" required></div><button class="btn">Assign transport</button></form></section>':''):'';
+  shell(pageHead('Transport','School routes, vehicles, seating capacity and student allocations.')+form+
+    '<section class="panel"><h2>Routes</h2>'+(routes.length?table([{h:'Route'},{h:'Pickup points'},{h:'Fare (UGX)',r:1}],routes.map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.pickup_points||'—')+'</td><td class="r">'+Number(r.fare_minor).toLocaleString('en-US')+'</td></tr>').join('')):empty('No routes','Create routes for school transport.'))+'</section>'+
+    '<section class="panel"><h2>Vehicles</h2>'+(vehicles.length?table([{h:'Registration'},{h:'Driver'},{h:'Capacity',r:1},{h:'Assigned',r:1}],vehicles.map(v=>'<tr><td>'+esc(v.registration_no)+'</td><td>'+esc(v.driver_name||'—')+'</td><td class="r">'+v.capacity+'</td><td class="r">'+v.assigned_students+'</td></tr>').join('')):empty('No vehicles','Register school buses and vans.'))+'</section>'+
+    '<section class="panel"><h2>Student transport</h2>'+(assignments.length?table([{h:'Student'},{h:'Route'},{h:'Vehicle'},{h:'Pickup point'},{h:'Start date'},...(can('transport.manage')?[{h:''}]:[])],assignments.map(a=>'<tr><td>'+esc(a.first_name+' '+a.last_name+' · '+a.admission_no)+'</td><td>'+esc(a.route_name)+'</td><td>'+esc(a.registration_no||'—')+'</td><td>'+esc(a.pickup_point||'—')+'</td><td>'+esc(a.starts_on)+'</td>'+(can('transport.manage')?'<td><button class="btn small danger" data-transport-remove="'+a.id+'">Remove</button></td>':'')+'</tr>').join('')):empty('No student allocations','Assign students to routes and vehicles.'))+'</section>');
+  for(const [id,path] of [['transport-route','/school/transport/routes'],['transport-vehicle','/school/transport/vehicles'],['transport-assignment','/school/transport/assignments']]){
+    const formEl=$('#'+id);if(formEl)formEl.addEventListener('submit',async e=>{e.preventDefault();try{await api('POST',path,Object.fromEntries(new FormData(formEl)));toast('Transport record saved');await transportPage();}catch(err){fail(err);}});
+  }
+  document.querySelectorAll('[data-transport-remove]').forEach(btn=>btn.addEventListener('click',async()=>{if(!confirm('Remove this student transport assignment?'))return;try{await api('DELETE','/school/transport/assignments/'+btn.dataset.transportRemove);toast('Assignment removed');await transportPage();}catch(err){fail(err);}}));
+}
+async function announcementsPage() {
+  const {announcements}=await api('GET','/school/announcements');
+  const form=can('announcements.write')?'<section class="panel"><h2>Send a school announcement</h2><form id="announcement-form" class="grid"><div class="field"><label>Title</label><input name="title" maxlength="140" required></div><div class="field"><label>Audience</label><select name="audience"><option value="all">Everyone</option><option value="staff">Staff</option><option value="teachers">Teachers</option><option value="parents">Parents</option><option value="students">Students</option></select></div><div class="field" style="grid-column:1/-1"><label>Message</label><textarea name="body" rows="4" maxlength="3000" required></textarea></div><button class="btn">Publish announcement</button></form></section>':'';
+  shell(pageHead('Announcements','Messages shared by your school with the intended audience.')+form+
+    '<section class="panel"><h2>School messages</h2>'+(announcements.length?announcements.map(a=>'<article class="panel"><h3>'+esc(a.title)+'</h3><p>'+esc(a.body).replace(/\n/g,'<br>')+'</p><p class="muted">'+esc(a.audience)+' · '+esc(a.author||'School office')+' · '+esc(a.created_at)+'</p></article>').join(''):empty('No announcements yet','School messages will appear here.'))+'</section>');
+  const el=$('#announcement-form');if(el)el.addEventListener('submit',async e=>{e.preventDefault();try{await api('POST','/school/announcements',Object.fromEntries(new FormData(el)));toast('Announcement published');await announcementsPage();}catch(err){fail(err);}});
+}
+async function calendarPage() {
+  const {events}=await api('GET','/school/calendar/events');
+  const form=can('events.manage')?'<section class="panel"><h2>Add calendar event</h2><form id="calendar-form" class="grid"><div class="field"><label>Event title</label><input name="title" maxlength="140" required></div><div class="field"><label>Audience</label><select name="audience"><option value="all">Everyone</option><option value="staff">Staff</option><option value="teachers">Teachers</option><option value="parents">Parents</option><option value="students">Students</option></select></div><div class="field"><label>Starts</label><input name="startsAt" type="datetime-local" required></div><div class="field"><label>Ends</label><input name="endsAt" type="datetime-local" required></div><div class="field"><label>Location</label><input name="location" maxlength="160"></div><div class="field" style="grid-column:1/-1"><label>Description</label><textarea name="description" maxlength="2000" rows="3"></textarea></div><button class="btn">Save event</button></form></section>':'';
+  shell(pageHead('School calendar','School dates, meetings, activities and events.')+form+
+    '<section class="panel"><h2>Upcoming and past events</h2>'+(events.length?events.map(ev=>'<article class="panel"><div class="head"><h3>'+esc(ev.title)+'</h3><span class="tag">'+esc(ev.audience)+'</span></div><p><b>'+esc(ev.starts_at)+'</b> to <b>'+esc(ev.ends_at)+'</b></p><p>'+esc(ev.description||'')+'</p><p class="muted">'+esc(ev.location||'')+' · '+esc(ev.author||'School office')+'</p>'+(can('events.manage')?'<button class="btn small danger" data-calendar-remove="'+ev.id+'">Remove</button>':'')+'</article>').join(''):empty('No events scheduled','Add important school dates and share them with the right audience.'))+'</section>');
+  const el=$('#calendar-form');if(el)el.addEventListener('submit',async e=>{e.preventDefault();try{await api('POST','/school/calendar/events',Object.fromEntries(new FormData(el)));toast('Calendar event saved');await calendarPage();}catch(err){fail(err);}});
+  document.querySelectorAll('[data-calendar-remove]').forEach(btn=>btn.addEventListener('click',async()=>{if(!confirm('Remove this calendar event?'))return;try{await api('DELETE','/school/calendar/events/'+btn.dataset.calendarRemove);toast('Event removed');await calendarPage();}catch(err){fail(err);}}));
+}
+async function exportsPage() {
+  const actions=[];
+  if(can('students.read'))actions.push('<a class="btn" href="/api/school/exports/students.csv">Download student register CSV</a>');
+  const canAttendance=can('academics.read'),canFinance=can('finance.read');
+  shell(pageHead('Data exports','Download school records as CSV files for spreadsheets and local reporting.')+
+    '<section class="panel"><h2>Student register</h2><p class="muted">Admission numbers, names, class placement and current status.</p>'+(actions.join('')||empty('No exports available','Your account does not have export permissions.'))+'</section>'+
+    ((canAttendance||canFinance)?'<section class="panel"><h2>Date-based exports</h2><form id="export-range" class="toolbar"><div class="field"><label>From</label><input name="from" type="date" value="'+todayStr()+'" required></div><div class="field"><label>To</label><input name="to" type="date" value="'+todayStr()+'" required></div><button class="btn">Prepare downloads</button></form><div class="actions spaced">'+(canAttendance?'<a class="btn alt" id="export-attendance" href="#">Attendance CSV</a>':'')+(canFinance?'<a class="btn alt" id="export-finance" href="#">Finance transactions CSV</a>':'')+'</div></section>':''));
+  $('#export-range')?.addEventListener('submit',e=>{e.preventDefault();const d=new FormData(e.currentTarget),from=d.get('from'),to=d.get('to');if(from>to){toast('The start date must be before the end date.',true);return;}const qs='?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to);const a=$('#export-attendance'),f=$('#export-finance');if(a)a.href='/api/school/exports/attendance.csv'+qs;if(f)f.href='/api/school/exports/finance.csv'+qs;toast('Downloads are ready.');});
+}
 const schoolRoutes = { '/': dashboard, '/students': studentsPage, '/receipts': receiptsPage, '/receipts/new': newReceiptPage, '/charges': chargesPage, '/outstanding': outstandingPage,
-  '/cashbook': cashbookPage, '/trial-balance': trialBalancePage, '/setup': setupPage, '/staff': staffPage, '/family': familyPage, '/appearance': appearancePage, '/expenses': expensesPage, '/statements': statementsPage, '/calculator': calculatorPage };
+  '/cashbook': cashbookPage, '/trial-balance': trialBalancePage, '/setup': setupPage, '/staff': staffPage, '/family': familyPage, '/appearance': appearancePage, '/expenses': expensesPage, '/statements': statementsPage, '/calculator': calculatorPage, '/attendance': attendancePage, '/marks': marksPage, '/reports': reportCardsPage, '/teacher-assignments': teacherAssignmentsPage, '/timetable': timetablePage, '/library': libraryPage, '/inventory': inventoryPage, '/transport': transportPage, '/announcements': announcementsPage, '/calendar': calendarPage, '/exports': exportsPage };
 const needFor = { '/students': 'students.read', '/receipts': 'finance.read', '/receipts/new': 'finance.receipt', '/charges': 'finance.journal', '/outstanding': 'finance.read', '/cashbook': 'finance.read',
-  '/trial-balance': 'finance.read', '/expenses': 'finance.read', '/statements': 'finance.read', '/setup': 'school.manage', '/appearance': 'school.manage', '/staff': 'users.manage', '/family': 'portal.family' };
+  '/trial-balance': 'finance.read', '/expenses': 'finance.read', '/statements': 'finance.read', '/attendance': 'academics.read', '/marks': 'academics.read', '/reports': 'academics.read', '/teacher-assignments': 'users.manage', '/timetable': 'academics.read', '/library': 'library.read', '/inventory': 'inventory.read', '/transport': 'transport.read', '/setup': 'school.manage', '/appearance': 'school.manage', '/staff': 'users.manage', '/family': 'portal.family' };
 const platformRoutes = { '/': platformOverview, '/calculator': calculatorPage, '/schools': schoolsPage, '/plans': plansPage, '/activity': activityPage, '/appearance': appearancePage };
 
 // Page loads run one at a time, so a slow earlier page can never land on top of a newer one.
@@ -1748,7 +2096,7 @@ async function renderNow() {
     const pageTitles = { '/': 'Dashboard', '/students': 'Students', '/receipts': 'Receipts', '/receipts/new': 'New receipt',
       '/charges': 'Fee charges', '/outstanding': 'Outstanding fees', '/cashbook': 'Cashbook', '/trial-balance': 'Trial balance',
       '/setup': 'School setup', '/staff': 'Staff accounts', '/family': 'Family portal', '/appearance': 'Appearance',
-      '/expenses': 'Expenses', '/statements': 'Statements', '/calculator': 'Calculator',
+      '/expenses': 'Expenses', '/statements': 'Statements', '/calculator': 'Calculator', '/attendance': 'Daily attendance',
       '/schools': 'Schools', '/plans': 'Plans', '/activity': 'Activity' };
     const loadingTitle = pageTitles[path] || 'Loading page';
     shell(pageLoadingPreview(loadingTitle, 'Loading your latest records…'));
@@ -1850,7 +2198,23 @@ fillSplash(state.theme);
 render();
 // The static white boot screen is only needed until the first app view is painted.
 document.getElementById('boot-screen')?.remove();
-boot().then(render).catch((error) => {
+// If the public theme arrives after the sign-in page has appeared, repaint it
+// without discarding anything the visitor has already typed.
+async function renderPreservingInputs() {
+  const saved = [...document.querySelectorAll('input,select,textarea')].map((el) => ({
+    id: el.id, name: el.name, type: el.type, value: el.value, checked: el.checked,
+    selected: el.tagName === 'SELECT' ? [...el.options].map((o) => o.selected) : null
+  }));
+  await render();
+  for (const item of saved) {
+    const el = item.id ? document.getElementById(item.id) : item.name ? document.querySelector('[name="' + CSS.escape(item.name) + '"]') : null;
+    if (!el) continue;
+    if (item.type === 'checkbox' || item.type === 'radio') el.checked = item.checked;
+    else el.value = item.value;
+    if (item.selected && el.tagName === 'SELECT') [...el.options].forEach((o, i) => { o.selected = !!item.selected[i]; });
+  }
+}
+boot().then((signedIn) => { if (signedIn) render(); else return renderPreservingInputs(); }).catch((error) => {
   console.error('Application startup could not complete', error);
   render();
 });

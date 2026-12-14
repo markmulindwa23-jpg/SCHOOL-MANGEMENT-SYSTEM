@@ -7,6 +7,13 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "school-platform", "database_id": "8c986fd5-b35a-4e17-a609-fe06c8d378f5", "migrations_dir": "migrations" }
   ],
+  "previews": {
+    "vars": { "ENVIRONMENT": "preview" },
+    "d1_databases": [
+      { "binding": "DB", "database_id": "f2a98cd5-8055-4bc8-a6c4-9f396d931bc6" }
+    ],
+    "ai": { "binding": "AI" }
+  },
   "triggers": { "crons": ["0 3 * * *"] },
   "vars": { "ENVIRONMENT": "production" }
   // Secrets (never put in this file): wrangler secret put TURNSTILE_SECRET

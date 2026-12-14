@@ -1,6 +1,6 @@
 # Multi-School Platform: status
 
-Last updated: 2026-12-13 (all 32 tests run and passing; privacy and terms pages added)
+Last updated: 2026-12-14 (Acadex rebuild branch progress; release not yet approved)
 
 
 ## Acadex help desk and release readiness (2026-12-13)
@@ -55,14 +55,36 @@ Last updated: 2026-12-13 (all 32 tests run and passing; privacy and terms pages 
 - Turnstile is NOT wired into the frontend: do not set TURNSTILE_SECRET yet, or every login and registration will fail with 'Verification failed'. The widget needs adding to the sign-in and register forms (plus CSP allowance for challenges.cloudflare.com) first.
 - Attach a custom domain after deploying. No 'made with AI' tag exists in the code.
 
-## Not built yet
-- Frontend screens for: marks, report cards, attendance, timetable, parent payment history and receipts, notifications, announcements
-- Real-browser visual check on phones and tablets (only the simulated browser has run so far)
-- Marks, grading (UNEB config), report cards, attendance, timetable APIs
-- PDF generation (statements and receipts print from the browser today)
-- File uploads to R2 (logo, photos), email sending for password reset, invites
-- Inventory, transport, library, messaging, calendar, data export, backup scripts
-- Subscription renewal reminders, upgrade/downgrade workflow, mobile money integration
+## Acadex rebuild branch update (2026-12-14)
+Working branch: `rebuild/acadex-2.0` · Draft PR #19. Production Worker and production D1 have not been changed by this rebuild work.
+
+Implemented in the rebuild branch:
+- Daily attendance, marks and assessments, grading scales, report-card generation/publication and parent report-card access.
+- Teacher/class/subject assignments and a weekly timetable with class/teacher overlap checks.
+- Library catalogue and book loans/returns; inventory items and immutable stock movements; transport routes, vehicles and student allocations with capacity checks.
+- School announcements with audience filtering, personal notifications with read state, and an audience-scoped school calendar.
+- CSV exports for student registers, attendance and finance transactions; an opt-in local command for exporting a remote D1 backup.
+- Parent portal access to linked children's fee ledgers, published report cards and posted payment receipts; receipt verification links are included.
+- Daily scheduled subscription-expiry and grace-period reminders to each school's Director, protected by notification deduplication keys.
+- Offline write queue covers finance receipts/expenses/charges and replay-safe attendance and marks updates. Reads use a school/user-partitioned local cache. The PWA install support is present.
+
+The implementation is still being tested. Do not treat these modules as production-ready until the complete current branch passes CI, the new additive migrations are applied to a preview database and exercised, and phone/tablet checks are completed.
+
+### Specialist school staff roles (2026-12-14)
+- Added Librarian, Storekeeper, Accountant, Transport Officer, School Nurse / Matron, and Support Staff as distinct account roles.
+- Default access is least-privilege: Librarian gets library access; Storekeeper gets inventory access; Accountant gets read-only finance access; Transport Officer gets transport access; School Nurse / Matron gets basic student-record access; Support Staff receives no default access.
+- Existing Director, Headteacher, Deputy Headteacher, Bursar, Secretary, Teacher, Parent and Student roles remain.
+- The server-side role hierarchy and staff account UI include the new roles; Director can grant additional permissions deliberately.
+- Additive migration: 0015_specialist_staff_roles.sql.
+- CI run 49393365423 passed all 48 tests and Wrangler dry-run validation. Cloudflare publish job was skipped; production remains unchanged.
+
+## Still required before release
+- Richer parent/teacher two-way messaging and automated WhatsApp Business integration; parents can already receive school announcements and notifications.
+- PDF file generation (current statements/receipts use browser printing); R2-backed file/photo uploads; password-reset/invite email delivery.
+- Live MTN MoMo/Airtel Money integration and subscription renewal/upgrade workflows; these require merchant/provider credentials and verified callbacks.
+- Complete preview-D1 migration and workflow verification, backup/restore rehearsal, real-browser testing on phones/tablets, and security review of every role and tenant boundary.
+- Subscription plan upgrade/downgrade requests and self-service renewal; expiry reminders are implemented, but renewals are still handled manually by the platform team.
+- Any remaining offline-write workflows must be designed with replay protection before being queued. Do not queue non-idempotent stock, loan, transport or finance operations without server-side idempotency.
 
 ## Deployment: database ready, Worker NOT yet deployed
 Done from Claude on 2026-12-11: D1 database school-platform created (id in wrangler.jsonc) and migrations 0001 to 0005 applied and recorded. The R2 binding was removed because nothing uses R2 yet (R2 is not enabled on the account); add it back when file uploads are built.

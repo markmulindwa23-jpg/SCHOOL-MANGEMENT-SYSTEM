@@ -23,7 +23,14 @@ function twoSchools(db) {
 
 test('migrations apply cleanly and seed roles/permissions', () => {
   const db = freshDb();
-  assert.equal(db.prepare('SELECT COUNT(*) c FROM roles').get().c, 8);
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM roles').get().c, 14);
+  const rolePerms = (role) => db.prepare(`SELECT p.code FROM role_permissions rp JOIN roles r ON r.id=rp.role_id JOIN permissions p ON p.id=rp.permission_id WHERE r.code=?`).all(role).map(x => x.code);
+  assert.deepEqual(rolePerms('librarian').sort(), ['library.manage','library.read']);
+  assert.deepEqual(rolePerms('storekeeper').sort(), ['inventory.manage','inventory.read']);
+  assert.deepEqual(rolePerms('accountant'), ['finance.read']);
+  assert.deepEqual(rolePerms('transport_officer').sort(), ['transport.manage','transport.read']);
+  assert.deepEqual(rolePerms('school_nurse'), ['students.read']);
+  assert.deepEqual(rolePerms('support_staff'), []);
   assert.ok(db.prepare('SELECT COUNT(*) c FROM permissions').get().c >= 10);
 });
 

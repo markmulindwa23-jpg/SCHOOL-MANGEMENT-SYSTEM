@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { app } from '../src/index.js';
+import worker, { app } from '../src/index.js';
 import { createD1 } from './d1shim.mjs';
 import { hashPassword } from '../src/lib/crypto.js';
 
@@ -239,13 +239,18 @@ test('parent portal shows only the parent\'s own children', async () => {
   const w = await world(), d = w.a.dir, A = await seedAcademics(d);
   const s1 = (await admit(d, 'Amina', A.classId)).json.id, s2 = (await admit(d, 'Other', A.classId)).json.id;
   await d.post('/api/finance/charges', { studentId: s1, termId: A.termId, feeItemId: A.feeItemId, amountMinor: 120000 });
+  const paid = await d.post('/api/finance/receipts', { payerName: 'Mum', method: 'cash', cashbookId: A.cashbookId, allocations: [{ studentId: s1, amountMinor: 50000 }] });
+  assert.equal(paid.status, 201);
   const pu = (await d.post('/api/school/users', { username: 'mum1', fullName: 'Mum', role: 'parent', password: PW })).json.id;
   const parentId = (await d.post(`/api/school/students/${s1}/parents`, { fullName: 'Mum' })).json.parentId;
   assert.equal((await d.post(`/api/school/parents/${parentId}/link-user`, { userId: pu })).status, 200);
   const P = client(w.env); await P.login(w.a.code, 'mum1');
   const kids = (await P.get('/api/school/family/children')).json.children;
-  assert.deepEqual(kids.map((k) => k.id), [s1]); assert.equal(kids[0].balance_minor, 120000);
+  assert.deepEqual(kids.map((k) => k.id), [s1]); assert.equal(kids[0].balance_minor, 70000);
   assert.equal((await P.get(`/api/school/family/children/${s1}/ledger`)).status, 200);
+  const parentReceipts=await P.get(`/api/school/family/children/${s1}/receipts`);
+  assert.equal(parentReceipts.status,200);assert.equal(parentReceipts.json.receipts.length,1);assert.equal(parentReceipts.json.receipts[0].allocated_minor,50000);
+  assert.equal((await P.get(`/api/school/family/children/${s2}/receipts`)).status,404);
   assert.equal((await P.get(`/api/school/family/children/${s2}/ledger`)).status, 404);
   assert.equal((await P.get('/api/school/students')).status, 403);
   assert.equal((await P.get('/api/finance/receipts')).status, 403);
@@ -574,4 +579,302 @@ test('HELP ASSISTANT: uses the configured AI binding without exposing school rec
   assert.equal(seenMessages.length, 2);
   assert.match(seenMessages[0].content, /no access to private student/);
   assert.equal((await w.a.dir.post('/api/school/support/assistant', { message: 'x'.repeat(1001) })).status, 400);
+});
+
+
+test('ATTENDANCE: daily registers are tenant-scoped, validated, repeatable and teacher-assignment restricted', async () => {
+  const w = await world(), A = await seedAcademics(w.a.dir), B = await seedAcademics(w.b.dir);
+  const one = (await admit(w.a.dir, 'Amina', A.classId)).json.id;
+  const two = (await admit(w.a.dir, 'Brian', A.classId)).json.id;
+  const otherSchoolStudent = (await admit(w.b.dir, 'Beatrice', B.classId)).json.id;
+  const day = '2026-12-14';
+
+  assert.equal((await w.a.dir.get('/api/school/attendance?classId='+A.classId+'&day='+day)).status, 200);
+  const empty = await w.a.dir.get('/api/school/attendance?classId='+A.classId+'&day='+day);
+  assert.equal(empty.json.students.length, 2);
+  assert.ok(empty.json.students.every(x => x.status === null));
+  assert.equal((await w.a.dir.get('/api/school/attendance?classId='+B.classId+'&day='+day)).status, 404);
+  assert.equal((await w.a.dir.get('/api/school/attendance?classId='+A.classId+'&day=14-12-2026')).status, 400);
+
+  const saved = await w.a.dir.post('/api/school/attendance/bulk', {
+    classId: A.classId, day,
+    records: [{studentId:one,status:'present'},{studentId:two,status:'late'}]
+  });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.json.saved, 2);
+  const duplicate = await w.a.dir.post('/api/school/attendance/bulk', {
+    classId: A.classId, day,
+    records: [{studentId:one,status:'absent'},{studentId:two,status:'excused'}]
+  });
+  assert.equal(duplicate.status, 200);
+  assert.equal(w.env.sqlite.prepare('SELECT COUNT(*) c FROM attendance WHERE school_id=? AND day=?').get(w.a.id,day).c, 2);
+  assert.equal(w.env.sqlite.prepare('SELECT status FROM attendance WHERE school_id=? AND student_id=? AND day=?').get(w.a.id,one,day).status, 'absent');
+
+  assert.equal((await w.a.dir.post('/api/school/attendance/bulk', {
+    classId:A.classId,day,records:[{studentId:otherSchoolStudent,status:'present'}]
+  })).status, 404);
+  assert.equal((await w.a.dir.post('/api/school/attendance/bulk', {
+    classId:A.classId,day,records:[{studentId:one,status:'unknown'}]
+  })).status, 400);
+  assert.equal((await w.a.dir.post('/api/school/attendance/bulk', {
+    classId:A.classId,day,records:[{studentId:one,status:'present'},{studentId:one,status:'late'}]
+  })).status, 400);
+  assert.equal((await w.b.dir.get('/api/school/attendance?classId='+A.classId+'&day='+day)).status, 404);
+
+  assert.equal((await w.a.dir.post('/api/school/users', {
+    username:'teacherattendance',fullName:'Teacher Attendance',role:'teacher',password:PW
+  })).status,201);
+  const teacher=client(w.env); await teacher.login(w.a.code,'teacherattendance');
+  assert.equal((await teacher.post('/api/school/attendance/bulk',{
+    classId:A.classId,day,records:[{studentId:one,status:'present'}]
+  })).status,403);
+  const teacherId=w.env.sqlite.prepare("SELECT id FROM users WHERE school_id=? AND username='teacherattendance'").get(w.a.id).id;
+  w.env.sqlite.prepare('INSERT INTO teacher_assignments (school_id,teacher_user_id,class_id,is_class_teacher) VALUES (?,?,?,1)')
+    .run(w.a.id,teacherId,A.classId);
+  assert.equal((await teacher.post('/api/school/attendance/bulk',{
+    classId:A.classId,day,records:[{studentId:one,status:'present'}]
+  })).status,200);
+  assert.equal((await teacher.get('/api/school/attendance?classId='+B.classId+'&day='+day)).status,404);
+});
+
+
+test('MARKS: assessments and scores are tenant-scoped, validated and restricted to teacher assignments', async () => {
+  const w = await world(), A = await seedAcademics(w.a.dir), B = await seedAcademics(w.b.dir);
+  const student = (await admit(w.a.dir,'Amina',A.classId)).json.id;
+  const otherStudent = (await admit(w.b.dir,'Brian',B.classId)).json.id;
+  const subject = await w.a.dir.post('/api/school/academic/subjects',{name:'Mathematics',code:'MTC'});
+  const otherSubject = await w.b.dir.post('/api/school/academic/subjects',{name:'Mathematics',code:'MTC'});
+  assert.equal(subject.status,201);
+  const assessment = await w.a.dir.post('/api/school/academic/assessments',{
+    classId:A.classId,termId:A.termId,subjectId:subject.json.id,name:'Mid-term',maxScore:100,weight:1
+  });
+  assert.equal(assessment.status,201);
+  assert.equal((await w.a.dir.get('/api/school/academic/assessments?classId='+B.classId)).status,200);
+  assert.equal((await w.a.dir.get('/api/school/academic/assessments/'+assessment.json.id+'/marks')).json.students.length,1);
+  assert.equal((await w.b.dir.get('/api/school/academic/assessments/'+assessment.json.id+'/marks')).status,404);
+  assert.equal((await w.a.dir.post('/api/school/academic/assessments',{
+    classId:A.classId,termId:A.termId,subjectId:otherSubject.json.id,name:'Wrong school',maxScore:100
+  })).status,404);
+  assert.equal((await w.a.dir.post('/api/school/academic/assessments/'+assessment.json.id+'/marks',{
+    records:[{studentId:student,score:101}]
+  })).status,400);
+  const saved=await w.a.dir.post('/api/school/academic/assessments/'+assessment.json.id+'/marks',{
+    records:[{studentId:student,score:82.5}]
+  });
+  assert.equal(saved.status,200);
+  assert.equal(saved.json.saved,1);
+  assert.equal((await w.a.dir.get('/api/school/academic/assessments/'+assessment.json.id+'/marks')).json.students[0].score,82.5);
+  assert.equal((await w.a.dir.post('/api/school/academic/assessments/'+assessment.json.id+'/marks',{
+    records:[{studentId:otherStudent,score:50}]
+  })).status,404);
+  assert.equal((await w.a.dir.post('/api/school/users',{
+    username:'marksteacher',fullName:'Marks Teacher',role:'teacher',password:PW
+  })).status,201);
+  const teacher=client(w.env); await teacher.login(w.a.code,'marksteacher');
+  assert.equal((await teacher.post('/api/school/academic/assessments',{
+    classId:A.classId,termId:A.termId,subjectId:subject.json.id,name:'Quiz',maxScore:20
+  })).status,403);
+  const teacherId=w.env.sqlite.prepare("SELECT id FROM users WHERE school_id=? AND username='marksteacher'").get(w.a.id).id;
+  w.env.sqlite.prepare('INSERT INTO teacher_assignments (school_id,teacher_user_id,class_id,subject_id) VALUES (?,?,?,?)')
+    .run(w.a.id,teacherId,A.classId,subject.json.id);
+  const teacherAssessment=await teacher.post('/api/school/academic/assessments',{
+    classId:A.classId,termId:A.termId,subjectId:subject.json.id,name:'Quiz',maxScore:20
+  });
+  assert.equal(teacherAssessment.status,201);
+});
+
+
+test('REPORT CARDS: weighted subject results generate and publish within the school', async () => {
+  const w=await world(), A=await seedAcademics(w.a.dir), B=await seedAcademics(w.b.dir);
+  const student=(await admit(w.a.dir,'Amina',A.classId)).json.id;
+  const subject=(await w.a.dir.post('/api/school/academic/subjects',{name:'English'})).json.id;
+  const assessment=(await w.a.dir.post('/api/school/academic/assessments',{
+    classId:A.classId,termId:A.termId,subjectId:subject,name:'End term',maxScore:100,weight:1
+  })).json.id;
+  assert.equal((await w.a.dir.post('/api/school/academic/assessments/'+assessment+'/marks',{records:[{studentId:student,score:85}]})).status,200);
+  const scale=await w.a.dir.post('/api/school/academic/grading-scales',{name:'School scale',bands:[
+    {minScore:80,maxScore:100,grade:'A',points:1,remark:'Excellent'},
+    {minScore:0,maxScore:79.99,grade:'B',points:2,remark:'Good'}
+  ]});
+  assert.equal(scale.status,201);
+  assert.equal((await w.a.dir.post('/api/school/academic/report-cards/generate',{classId:A.classId,termId:A.termId,scaleId:scale.json.id})).json.generated,1);
+  const list=await w.a.dir.get('/api/school/academic/report-cards?classId='+A.classId+'&termId='+A.termId);
+  assert.equal(list.status,200);
+  assert.equal(list.json.reportCards[0].summary.overallGrade,'A');
+  const cardId=list.json.reportCards[0].id;
+  assert.equal((await w.b.dir.post('/api/school/academic/report-cards/'+cardId+'/publish',{})).status,404);
+  assert.equal((await w.a.dir.post('/api/school/academic/report-cards/'+cardId+'/publish',{})).status,200);
+  assert.equal((await w.a.dir.get('/api/school/academic/report-cards?classId='+B.classId+'&termId='+A.termId)).status,404);
+  assert.equal((await w.a.dir.post('/api/school/academic/grading-scales',{name:'Bad scale',bands:[
+    {minScore:0,maxScore:60,grade:'C'},{minScore:50,maxScore:100,grade:'A'}
+  ]})).status,400);
+});
+
+
+test('TIMETABLE: class schedules are tenant-scoped and reject class or teacher clashes', async () => {
+  const w=await world(), A=await seedAcademics(w.a.dir), B=await seedAcademics(w.b.dir);
+  const subject=(await w.a.dir.post('/api/school/academic/subjects',{name:'Mathematics',code:'MATH'}));
+  assert.equal(subject.status,201);
+  const teacherCreate=await w.a.dir.post('/api/school/users',{username:'teachertime',fullName:'Teacher Time',role:'teacher',password:PW});
+  assert.equal(teacherCreate.status,201);
+  const teacherId=teacherCreate.json.id;
+  assert.equal((await w.a.dir.post('/api/school/teacher-assignments',{teacherUserId:teacherId,classId:A.classId,subjectId:subject.json.id})).status,201);
+  const lesson={classId:A.classId,subjectId:subject.json.id,teacherUserId:teacherId,weekday:1,startsAt:'08:00',endsAt:'08:40',room:'Room 1',termId:A.termId};
+  const created=await w.a.dir.post('/api/school/timetable',lesson);
+  assert.equal(created.status,201);
+  const list=await w.a.dir.get('/api/school/timetable?classId='+A.classId+'&weekday=1');
+  assert.equal(list.status,200);assert.equal(list.json.entries.length,1);
+  assert.equal(list.json.entries[0].teacher_name,'Teacher Time');
+  assert.equal((await w.a.dir.post('/api/school/timetable',{...lesson,startsAt:'08:30',endsAt:'09:00'})).status,409);
+  assert.equal((await w.b.dir.get('/api/school/timetable')).json.entries.length,0);
+  assert.equal((await w.b.dir.post('/api/school/timetable',{...lesson,classId:A.classId})).status,404);
+  assert.equal((await w.a.dir.call('DELETE','/api/school/timetable/'+created.json.id)).status,200);
+  assert.equal((await w.a.dir.get('/api/school/timetable')).json.entries.length,0);
+});
+
+
+test('LIBRARY, INVENTORY AND TRANSPORT: stock, circulation and vehicle capacity stay school-scoped', async () => {
+  const w=await world(), A=await seedAcademics(w.a.dir), B=await seedAcademics(w.b.dir);
+  const student=(await admit(w.a.dir,'Mariam',A.classId)).json.id;
+  const book=await w.a.dir.post('/api/school/library/books',{title:'Primary Mathematics',author:'School Library',totalCopies:1});
+  assert.equal(book.status,201);
+  const loan=await w.a.dir.post('/api/school/library/loans',{bookId:book.json.id,studentId:student,issuedOn:'2026-03-01',dueOn:'2026-03-14'});
+  assert.equal(loan.status,201);
+  assert.equal((await w.a.dir.post('/api/school/library/loans',{bookId:book.json.id,studentId:student,issuedOn:'2026-03-02',dueOn:'2026-03-15'})).status,409);
+  assert.equal((await w.b.dir.get('/api/school/library/books')).json.books.length,0);
+  assert.equal((await w.a.dir.post('/api/school/library/loans/'+loan.json.id+'/return',{returnedOn:'2026-03-10'})).status,200);
+  assert.equal((await w.a.dir.get('/api/school/library/books')).json.books[0].available_copies,1);
+
+  const item=await w.a.dir.post('/api/school/inventory/items',{name:'Exercise books',sku:'EX-01',unit:'ream',reorderLevel:2});
+  assert.equal(item.status,201);
+  assert.equal((await w.a.dir.post('/api/school/inventory/movements',{itemId:item.json.id,direction:'in',quantity:10,reason:'Opening stock'})).status,201);
+  assert.equal((await w.a.dir.post('/api/school/inventory/movements',{itemId:item.json.id,direction:'out',quantity:11,reason:'Issue'})).status,409);
+  assert.equal((await w.a.dir.get('/api/school/inventory/items')).json.items[0].quantity_on_hand,10);
+  assert.equal((await w.b.dir.get('/api/school/inventory/items')).json.items.length,0);
+
+  const route=await w.a.dir.post('/api/school/transport/routes',{name:'Town Route',pickupPoints:'Market, Main Road',fareMinor:50000});
+  assert.equal(route.status,201);
+  const vehicle=await w.a.dir.post('/api/school/transport/vehicles',{registrationNo:'UAX 123A',capacity:1});
+  assert.equal(vehicle.status,201);
+  const assignment=await w.a.dir.post('/api/school/transport/assignments',{studentId:student,routeId:route.json.id,vehicleId:vehicle.json.id,startsOn:'2026-03-01',pickupPoint:'Market'});
+  assert.equal(assignment.status,201);
+  const second=(await admit(w.a.dir,'Peter',A.classId)).json.id;
+  assert.equal((await w.a.dir.post('/api/school/transport/assignments',{studentId:second,routeId:route.json.id,vehicleId:vehicle.json.id,startsOn:'2026-03-01'})).status,409);
+  assert.equal((await w.b.dir.post('/api/school/transport/assignments',{studentId:student,routeId:route.json.id,startsOn:'2026-03-01'})).status,404);
+  assert.equal((await w.a.dir.get('/api/school/transport/assignments')).json.assignments.length,1);
+});
+
+
+test('ANNOUNCEMENTS AND NOTIFICATIONS: audience filtering and per-user read state are enforced', async () => {
+  const w=await world();
+  const parentCreate=await w.a.dir.post('/api/school/users',{username:'parentnotice',fullName:'Parent Notice',role:'parent',password:PW});
+  assert.equal(parentCreate.status,201);
+  const parent=client(w.env);assert.equal((await parent.login(w.a.code,'parentnotice')).status,200);
+  const created=await w.a.dir.post('/api/school/announcements',{title:'Parents meeting',body:'Meeting is on Friday.',audience:'parents'});
+  assert.equal(created.status,201);
+  assert.equal((await w.a.dir.get('/api/school/announcements')).json.announcements.length,0);
+  const parentAnnouncements=await parent.get('/api/school/announcements');
+  assert.equal(parentAnnouncements.json.announcements.length,1);
+  const inbox=await parent.get('/api/school/notifications');
+  assert.equal(inbox.json.unread,1);
+  const noticeId=inbox.json.notifications[0].id;
+  assert.equal((await parent.post('/api/school/notifications/'+noticeId+'/read',{})).status,200);
+  assert.equal((await parent.get('/api/school/notifications')).json.unread,0);
+  assert.equal((await w.b.dir.get('/api/school/announcements')).json.announcements.length,0);
+  assert.equal((await w.b.dir.get('/api/school/notifications')).json.notifications.length,0);
+});
+
+
+test('SCHOOL CALENDAR: events respect audience and school boundaries', async () => {
+  const w=await world();
+  const parentCreate=await w.a.dir.post('/api/school/users',{username:'parentcalendar',fullName:'Parent Calendar',role:'parent',password:PW});
+  assert.equal(parentCreate.status,201);
+  const parent=client(w.env);assert.equal((await parent.login(w.a.code,'parentcalendar')).status,200);
+  const event=await w.a.dir.post('/api/school/calendar/events',{title:'Parents conference',startsAt:'2026-04-10T09:00',endsAt:'2026-04-10T11:00',location:'School hall',audience:'parents'});
+  assert.equal(event.status,201);
+  assert.equal((await w.a.dir.get('/api/school/calendar/events')).json.events.length,0);
+  assert.equal((await parent.get('/api/school/calendar/events')).json.events.length,1);
+  assert.equal((await w.b.dir.get('/api/school/calendar/events')).json.events.length,0);
+  assert.equal((await w.a.dir.post('/api/school/calendar/events',{title:'Invalid',startsAt:'2026-04-10T11:00',endsAt:'2026-04-10T09:00'})).status,400);
+});
+
+
+test('CSV EXPORTS: exports are school-authenticated and date ranges are validated', async () => {
+  const w=await world(), A=await seedAcademics(w.a.dir);
+  const student=(await admit(w.a.dir,'Export',A.classId)).json.id;
+  const attendance=await w.a.dir.post('/api/school/attendance/bulk',{classId:A.classId,day:'2026-03-02',records:[{studentId:student,status:'present'}]});
+  assert.equal(attendance.status,200);
+  const students=await w.a.dir.get('/api/school/exports/students.csv');
+  assert.equal(students.status,200);
+  assert.match(students.headers.get('content-type'),/text\/csv/);
+  assert.match(students.headers.get('content-disposition'),/acadex-students\.csv/);
+  const register=await w.a.dir.get('/api/school/exports/attendance.csv?from=2026-03-01&to=2026-03-31');
+  assert.equal(register.status,200);
+  assert.match(register.headers.get('content-disposition'),/acadex-attendance\.csv/);
+  assert.equal((await w.a.dir.get('/api/school/exports/attendance.csv?from=bad&to=2026-03-31')).status,400);
+  assert.equal((await w.b.dir.get('/api/school/exports/students.csv')).status,200);
+  const teacherCreate=await w.a.dir.post('/api/school/users',{username:'exportteacher',fullName:'Export Teacher',role:'teacher',password:PW});
+  assert.equal(teacherCreate.status,201);
+  const teacher=client(w.env);await teacher.login(w.a.code,'exportteacher');
+  assert.equal((await teacher.get('/api/school/exports/finance.csv?from=2026-03-01&to=2026-03-31')).status,403);
+});
+
+
+test('SCHEDULED SUBSCRIPTION REMINDERS: cron retries do not duplicate Director notices', async () => {
+  const w=await world();
+  const sub=w.env.sqlite.prepare("SELECT id,school_id FROM subscriptions WHERE school_id=? ORDER BY id DESC LIMIT 1").get(w.a.id);
+  w.env.sqlite.prepare("UPDATE subscriptions SET expires_on=date('now','+10 days'),status='active' WHERE id=?").run(sub.id);
+  await worker.scheduled({},w.env);
+  await worker.scheduled({},w.env);
+  let rows=w.env.sqlite.prepare("SELECT COUNT(*) n FROM notifications WHERE school_id=? AND user_id=(SELECT id FROM users WHERE school_id=? AND username='dira') AND title='Subscription renewal due'").get(w.a.id,w.a.id);
+  assert.equal(rows.n,1);
+  w.env.sqlite.prepare("UPDATE subscriptions SET expires_on=date('now','-1 day'),status='grace' WHERE id=?").run(sub.id);
+  await worker.scheduled({},w.env);
+  await worker.scheduled({},w.env);
+  rows=w.env.sqlite.prepare("SELECT COUNT(*) n FROM notifications WHERE school_id=? AND user_id=(SELECT id FROM users WHERE school_id=? AND username='dira') AND title='Subscription in grace period'").get(w.a.id,w.a.id);
+  assert.equal(rows.n,1);
+});
+
+
+test('SPECIALIST ROLES: specialist staff receive only their assigned module permissions', async () => {
+  const w = await world(), d = w.a.dir;
+  const roles = [
+    ['lib1','librarian'], ['store1','storekeeper'], ['acct1','accountant'],
+    ['trans1','transport_officer'], ['nurse1','school_nurse'], ['support1','support_staff'],
+  ];
+  for (const [username, role] of roles) {
+    const created = await d.post('/api/school/users', { username, fullName: username, role, password: PW });
+    assert.equal(created.status, 201, role);
+  }
+  const login = async (username) => { const c = client(w.env); assert.equal((await c.login(w.a.code, username)).status, 200); return c; };
+
+  const librarian = await login('lib1');
+  assert.equal((await librarian.get('/api/school/library/books')).status, 200);
+  assert.equal((await librarian.post('/api/school/library/books', { title: 'Reading Book', totalCopies: 2 })).status, 201);
+  assert.equal((await librarian.get('/api/finance/accounts')).status, 403);
+
+  const storekeeper = await login('store1');
+  assert.equal((await storekeeper.get('/api/school/inventory/items')).status, 200);
+  assert.equal((await storekeeper.post('/api/school/inventory/items', { name: 'Exercise books' })).status, 201);
+  assert.equal((await storekeeper.get('/api/school/library/books')).status, 403);
+
+  const accountant = await login('acct1');
+  assert.equal((await accountant.get('/api/finance/accounts')).status, 200);
+  assert.equal((await accountant.post('/api/finance/receipts', {})).status, 403);
+  assert.equal((await accountant.post('/api/finance/expenses', {})).status, 403);
+
+  const transport = await login('trans1');
+  assert.equal((await transport.get('/api/school/transport/routes')).status, 200);
+  assert.equal((await transport.post('/api/school/transport/routes', { name: 'North Route' })).status, 201);
+  assert.equal((await transport.get('/api/finance/accounts')).status, 403);
+
+  const nurse = await login('nurse1');
+  assert.equal((await nurse.get('/api/school/students')).status, 200);
+  assert.equal((await nurse.get('/api/finance/accounts')).status, 403);
+  assert.equal((await nurse.get('/api/school/library/books')).status, 403);
+
+  const support = await login('support1');
+  assert.equal((await support.get('/api/school/students')).status, 403);
+  assert.equal((await support.get('/api/school/library/books')).status, 403);
+  assert.equal((await support.get('/api/finance/accounts')).status, 403);
 });
