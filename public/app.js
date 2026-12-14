@@ -1778,7 +1778,7 @@ async function attendancePage() {
         const records = [...form.querySelectorAll('[data-attendance-student]')].filter(x=>x.value).map(x=>({studentId:Number(x.dataset.attendanceStudent),status:x.value}));
         if (!records.length) { $('#attendance-error').textContent='Choose an attendance status for at least one student.'; return; }
         const button=form.querySelector('button[type="submit"]'); button.disabled=true;
-        try { const result=await api('POST','/school/attendance/bulk',{classId:Number(classId),day:date,records}); toast(`Saved attendance for ${result.saved} students.`); await loadRegisterOnly(); }
+        try { const result=await api('POST','/school/attendance/bulk',{classId:Number(classId),day:date,records}); if(result.queued) toast('Attendance saved on this device and will sync when you reconnect.'); else { toast(`Saved attendance for ${result.saved} students.`); await loadRegisterOnly(); } }
         catch(err) { $('#attendance-error').textContent=err.message; }
         finally { button.disabled=false; }
       });
