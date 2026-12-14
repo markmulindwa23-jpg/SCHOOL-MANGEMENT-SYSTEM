@@ -834,3 +834,47 @@ test('SCHEDULED SUBSCRIPTION REMINDERS: cron retries do not duplicate Director n
   rows=w.env.sqlite.prepare("SELECT COUNT(*) n FROM notifications WHERE school_id=? AND user_id=(SELECT id FROM users WHERE school_id=? AND username='dira') AND title='Subscription in grace period'").get(w.a.id,w.a.id);
   assert.equal(rows.n,1);
 });
+
+
+test('SPECIALIST ROLES: specialist staff receive only their assigned module permissions', async () => {
+  const w = await world(), d = w.a.dir;
+  const roles = [
+    ['lib1','librarian'], ['store1','storekeeper'], ['acct1','accountant'],
+    ['trans1','transport_officer'], ['nurse1','school_nurse'], ['support1','support_staff'],
+  ];
+  for (const [username, role] of roles) {
+    const created = await d.post('/api/school/users', { username, fullName: username, role, password: PW });
+    assert.equal(created.status, 201, role);
+  }
+  const login = async (username) => { const c = client(w.env); assert.equal((await c.login(w.a.code, username)).status, 200); return c; };
+
+  const librarian = await login('lib1');
+  assert.equal((await librarian.get('/api/school/library/books')).status, 200);
+  assert.equal((await librarian.post('/api/school/library/books', { title: 'Reading Book', totalCopies: 2 })).status, 201);
+  assert.equal((await librarian.get('/api/finance/accounts')).status, 403);
+
+  const storekeeper = await login('store1');
+  assert.equal((await storekeeper.get('/api/school/inventory/items')).status, 200);
+  assert.equal((await storekeeper.post('/api/school/inventory/items', { name: 'Exercise books' })).status, 201);
+  assert.equal((await storekeeper.get('/api/school/library/books')).status, 403);
+
+  const accountant = await login('acct1');
+  assert.equal((await accountant.get('/api/finance/accounts')).status, 200);
+  assert.equal((await accountant.post('/api/finance/receipts', {})).status, 403);
+  assert.equal((await accountant.post('/api/finance/expenses', {})).status, 403);
+
+  const transport = await login('trans1');
+  assert.equal((await transport.get('/api/school/transport/routes')).status, 200);
+  assert.equal((await transport.post('/api/school/transport/routes', { name: 'North Route' })).status, 201);
+  assert.equal((await transport.get('/api/finance/accounts')).status, 403);
+
+  const nurse = await login('nurse1');
+  assert.equal((await nurse.get('/api/school/students')).status, 200);
+  assert.equal((await nurse.get('/api/finance/accounts')).status, 403);
+  assert.equal((await nurse.get('/api/school/library/books')).status, 403);
+
+  const support = await login('support1');
+  assert.equal((await support.get('/api/school/students')).status, 403);
+  assert.equal((await support.get('/api/school/library/books')).status, 403);
+  assert.equal((await support.get('/api/finance/accounts')).status, 403);
+});
