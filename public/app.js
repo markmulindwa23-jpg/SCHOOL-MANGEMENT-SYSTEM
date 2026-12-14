@@ -639,7 +639,7 @@ function initUi() {
 /* ---------- navigation ---------- */
 const schoolNav = () => [
   { h: 'Overview' }, { to: '/', label: 'Dashboard', i: 'grid' }, { to: '/calculator', label: 'Calculator', i: 'calculator' },
-  { h: 'People' }, { to: '/students', label: 'Students', p: 'students.read', i: 'users' }, { to: '/attendance', label: 'Daily attendance', p: 'attendance.write', i: 'check' }, { to: '/family', label: 'My children', p: 'portal.family', i: 'heart' },
+  { h: 'People' }, { to: '/students', label: 'Students', p: 'students.read', i: 'users' }, { to: '/attendance', label: 'Daily attendance', p: 'academics.read', i: 'check' }, { to: '/marks', label: 'Marks and assessments', p: 'academics.read', i: 'chart' }, { to: '/family', label: 'My children', p: 'portal.family', i: 'heart' },
   { h: 'Fees' }, { to: '/receipts/new', label: 'New receipt', p: 'finance.receipt', i: 'plus' }, { to: '/receipts', label: 'Receipts', p: 'finance.read', i: 'receipt' },
   { to: '/charges', label: 'Charge fees', p: 'finance.journal', i: 'cash' }, { to: '/outstanding', label: 'Outstanding balances', p: 'finance.read', i: 'list' },
   { h: 'Books' }, { to: '/cashbook', label: 'Cashbook', p: 'finance.read', i: 'book' }, { to: '/expenses', label: 'Expenses', p: 'finance.read', i: 'out' }, { to: '/trial-balance', label: 'Trial balance', p: 'finance.read', i: 'scale' }, { to: '/statements', label: 'Financial statements', p: 'finance.read', i: 'chart' },
@@ -1780,10 +1780,65 @@ async function attendancePage() {
   $('#attendance-filter').addEventListener('submit', e => { e.preventDefault(); load(); });
   await load();
 }
+async function marksPage() {
+  const [{ classes }, { terms }, { subjects }, { assessments }] = await Promise.all([
+    api('GET','/school/classes'), api('GET','/school/academic/terms'),
+    api('GET','/school/academic/subjects'), api('GET','/school/academic/assessments')
+  ]);
+  const q=query(), classId=q.get('classId')||String(classes[0]?.id||''), termId=q.get('termId')||String(terms.find(t=>t.is_current)?.id||terms[0]?.id||'');
+  const selected=assessments.find(a=>String(a.id)===q.get('assessmentId')) || assessments.find(a=>String(a.class_id)===classId&&String(a.term_id)===termId) || assessments[0];
+  const options=(rows, val, label, current)=>rows.map(x=>'<option value="'+esc(x[val])+'" '+(String(x[val])===String(current)?'selected':'')+'>'+esc(label(x))+'</option>').join('');
+  shell(pageHead('Marks and assessments','Create class assessments, enter scores and review saved marks.')+
+    '<div class="panel"><form id="marks-filter" class="toolbar">'+
+    '<div class="field"><label for="marks-class">Class</label><select id="marks-class" name="classId">'+options(classes,'id',x=>x.name+(x.stream?' · '+x.stream:''),classId)+'</select></div>'+
+    '<div class="field"><label for="marks-term">Academic term</label><select id="marks-term" name="termId">'+options(terms,'id',x=>x.year+' · '+x.name,termId)+'</select></div>'+
+    '<div class="field"><label for="marks-assessment">Assessment</label><select id="marks-assessment" name="assessmentId">'+options(assessments.filter(a=>String(a.class_id)===classId&&String(a.term_id)===termId),'id',x=>x.subject_name+' · '+x.name,selected?.id||'')+'</select></div>'+
+    '<div><button class="btn" type="submit">Load marks</button></div></form></div>'+
+    (can('marks.write')?'<section class="panel"><h2>Create assessment</h2><form id="assessment-create" class="grid">'+
+      '<div class="field"><label>Assessment name</label><input name="name" required maxlength="100" placeholder="Mid-term test"></div>'+
+      '<div class="field"><label>Subject</label><select name="subjectId" required>'+options(subjects,'id',x=>x.name,subjects[0]?.id)+'</select></div>'+
+      '<div class="field"><label>Maximum score</label><input name="maxScore" type="number" min="1" max="10000" step="0.5" value="100" required></div>'+
+      '<div class="field"><label>Weight</label><input name="weight" type="number" min="0.1" max="100" step="0.1" value="1" required></div>'+
+      '<button class="btn" type="submit">Create assessment</button><p class="err" id="assessment-error" role="alert"></p></form></section>':'')+
+    '<section class="panel" id="marks-workspace"><p class="muted">Loading marks…</p></section>');
+  const filter=$('#marks-filter'), classSel=$('#marks-class'), termSel=$('#marks-term'), assessSel=$('#marks-assessment');
+  const refreshAssessments=async()=>{
+    const fresh=(await api('GET','/school/academic/assessments?classId='+encodeURIComponent(classSel.value)+'&termId='+encodeURIComponent(termSel.value))).assessments;
+    assessSel.innerHTML=options(fresh,'id',x=>x.subject_name+' · '+x.name,fresh[0]?.id||'');
+    return fresh;
+  };
+  classSel.addEventListener('change',refreshAssessments); termSel.addEventListener('change',refreshAssessments);
+  filter.addEventListener('submit',e=>{e.preventDefault();location.hash='#/marks?classId='+encodeURIComponent(classSel.value)+'&termId='+encodeURIComponent(termSel.value)+'&assessmentId='+encodeURIComponent(assessSel.value);});
+  const create=$('#assessment-create');
+  if(create) create.addEventListener('submit',async e=>{
+    e.preventDefault(); const d=Object.fromEntries(new FormData(create).entries());
+    try { const a=await api('POST','/school/academic/assessments',{...d,classId:Number(classSel.value),termId:Number(termSel.value),subjectId:Number(d.subjectId),maxScore:Number(d.maxScore),weight:Number(d.weight)}); toast('Assessment created.'); location.hash='#/marks?classId='+classSel.value+'&termId='+termSel.value+'&assessmentId='+a.id; }
+    catch(err){$('#assessment-error').textContent=err.message;}
+  });
+  const load=async()=>{
+    const id=assessSel.value||selected?.id, host=$('#marks-workspace');
+    if(!id){host.innerHTML='<p class="muted">No assessment exists for this class and term. Create one above first.</p>';return;}
+    try{
+      const data=await api('GET','/school/academic/assessments/'+encodeURIComponent(id)+'/marks');
+      host.innerHTML='<div class="head"><div><h2>'+esc(data.assessment.name)+'</h2><p class="muted">'+esc(data.assessment.max_score)+' maximum marks · '+data.students.length+' students</p></div></div>'+
+        (data.students.length?'<form id="marks-form"><div class="table-wrap"><table><thead><tr><th>Admission no.</th><th>Student</th><th>Score / '+esc(data.assessment.max_score)+'</th></tr></thead><tbody>'+
+        data.students.map(s=>'<tr><td>'+esc(s.admission_no)+'</td><td>'+esc(s.first_name+' '+s.last_name)+'</td><td><input type="number" min="0" max="'+esc(data.assessment.max_score)+'" step="0.5" data-mark-student="'+s.id+'" value="'+(s.score===null?'':esc(s.score))+'" '+(can('marks.write')?'':'disabled')+' aria-label="Score for '+esc(s.first_name+' '+s.last_name)+'"></td></tr>').join('')+
+        '</tbody></table></div>'+(can('marks.write')?'<div class="actions spaced"><button class="btn" type="submit">Save marks</button></div>':'<p class="muted">Read-only marks access.</p>')+'<p class="err" id="marks-error" role="alert"></p></form>':'<p class="muted">No active students in this class.</p>');
+      $('#marks-form')?.addEventListener('submit',async ev=>{
+        ev.preventDefault();const records=[...host.querySelectorAll('[data-mark-student]')].filter(x=>x.value!=='').map(x=>({studentId:Number(x.dataset.markStudent),score:Number(x.value)}));
+        if(!records.length){$('#marks-error').textContent='Enter at least one score.';return;}
+        const btn=host.querySelector('button[type=submit]');btn.disabled=true;
+        try{const r=await api('POST','/school/academic/assessments/'+encodeURIComponent(id)+'/marks',{records});toast('Saved marks for '+r.saved+' students.');}
+        catch(err){$('#marks-error').textContent=err.message;}finally{btn.disabled=false;}
+      });
+    }catch(err){host.innerHTML='<p class="err" role="alert">'+esc(err.message)+'</p>';}
+  };
+  await load();
+}
 const schoolRoutes = { '/': dashboard, '/students': studentsPage, '/receipts': receiptsPage, '/receipts/new': newReceiptPage, '/charges': chargesPage, '/outstanding': outstandingPage,
-  '/cashbook': cashbookPage, '/trial-balance': trialBalancePage, '/setup': setupPage, '/staff': staffPage, '/family': familyPage, '/appearance': appearancePage, '/expenses': expensesPage, '/statements': statementsPage, '/calculator': calculatorPage, '/attendance': attendancePage };
+  '/cashbook': cashbookPage, '/trial-balance': trialBalancePage, '/setup': setupPage, '/staff': staffPage, '/family': familyPage, '/appearance': appearancePage, '/expenses': expensesPage, '/statements': statementsPage, '/calculator': calculatorPage, '/attendance': attendancePage, '/marks': marksPage };
 const needFor = { '/students': 'students.read', '/receipts': 'finance.read', '/receipts/new': 'finance.receipt', '/charges': 'finance.journal', '/outstanding': 'finance.read', '/cashbook': 'finance.read',
-  '/trial-balance': 'finance.read', '/expenses': 'finance.read', '/statements': 'finance.read', '/attendance': 'academics.read', '/setup': 'school.manage', '/appearance': 'school.manage', '/staff': 'users.manage', '/family': 'portal.family' };
+  '/trial-balance': 'finance.read', '/expenses': 'finance.read', '/statements': 'finance.read', '/attendance': 'academics.read', '/marks': 'academics.read', '/setup': 'school.manage', '/appearance': 'school.manage', '/staff': 'users.manage', '/family': 'portal.family' };
 const platformRoutes = { '/': platformOverview, '/calculator': calculatorPage, '/schools': schoolsPage, '/plans': plansPage, '/activity': activityPage, '/appearance': appearancePage };
 
 // Page loads run one at a time, so a slow earlier page can never land on top of a newer one.
