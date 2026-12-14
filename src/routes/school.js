@@ -707,3 +707,42 @@ school.get('/family/children/:id/report-cards', need('portal.family'), async (c)
   ).bind(sid(c),studentId).all();
   return c.json({reportCards:results.map(r=>({...r,summary:JSON.parse(r.summary_json)}))});
 });
+
+
+// ---- Teacher class and subject assignments ----
+school.get('/teacher-assignments', need('users.manage'), async (c) => {
+  const {results}=await c.env.DB.prepare(
+    `SELECT ta.id,ta.teacher_user_id,ta.class_id,ta.subject_id,ta.is_class_teacher,
+      u.full_name AS teacher_name,cl.name AS class_name,cl.stream,sub.name AS subject_name
+     FROM teacher_assignments ta
+     JOIN users u ON u.school_id=ta.school_id AND u.id=ta.teacher_user_id
+     JOIN classes cl ON cl.school_id=ta.school_id AND cl.id=ta.class_id
+     LEFT JOIN subjects sub ON sub.school_id=ta.school_id AND sub.id=ta.subject_id
+     WHERE ta.school_id=? ORDER BY u.full_name,cl.level_order,cl.name,sub.name`
+  ).bind(sid(c)).all();
+  return c.json({assignments:results});
+});
+school.post('/teacher-assignments', need('users.manage'), async (c) => {
+  const b=await c.req.json().catch(()=>({})),schoolId=sid(c),teacherId=Number(b.teacherUserId),classId=Number(b.classId),subjectId=b.subjectId==null||b.subjectId===''?null:Number(b.subjectId);
+  if(![teacherId,classId].every(n=>Number.isInteger(n)&&n>0)||(subjectId!==null&&(!Number.isInteger(subjectId)||subjectId<=0))) return c.json({error:'Choose a teacher and class, and a valid optional subject'},400);
+  const [teacher,cls,subject]=await Promise.all([
+    c.env.DB.prepare("SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND u.school_id=? AND u.status='active' AND r.code='teacher'").bind(teacherId,schoolId).first(),
+    c.env.DB.prepare('SELECT id FROM classes WHERE id=? AND school_id=?').bind(classId,schoolId).first(),
+    subjectId===null?Promise.resolve(true):c.env.DB.prepare('SELECT id FROM subjects WHERE id=? AND school_id=?').bind(subjectId,schoolId).first()
+  ]);
+  if(!teacher||!cls||!subject) return c.json({error:'Teacher, class or subject not found in this school'},404);
+  try{
+    const r=await c.env.DB.prepare('INSERT INTO teacher_assignments (school_id,teacher_user_id,class_id,subject_id,is_class_teacher) VALUES (?,?,?,?,?)')
+      .bind(schoolId,teacherId,classId,subjectId,b.isClassTeacher?1:0).run();
+    await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'teacher.assignment.create',entity:'teacher_assignment',entityId:r.meta.last_row_id,detail:{teacherId,classId,subjectId,isClassTeacher:!!b.isClassTeacher},ip:ip(c)});
+    return c.json({id:r.meta.last_row_id},201);
+  }catch{return c.json({error:'That teacher assignment already exists'},409);}
+});
+school.delete('/teacher-assignments/:id', need('users.manage'), async (c) => {
+  const id=Number(c.req.param('id')),schoolId=sid(c);
+  const row=await c.env.DB.prepare('SELECT id FROM teacher_assignments WHERE id=? AND school_id=?').bind(id,schoolId).first();
+  if(!row)return c.json({error:'Teacher assignment not found'},404);
+  await c.env.DB.prepare('DELETE FROM teacher_assignments WHERE id=? AND school_id=?').bind(id,schoolId).run();
+  await audit(c.env.DB,{schoolId,actorType:'user',actorId:c.get('auth').id,action:'teacher.assignment.delete',entity:'teacher_assignment',entityId:id,ip:ip(c)});
+  return c.json({ok:true});
+});
