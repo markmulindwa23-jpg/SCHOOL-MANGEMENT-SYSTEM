@@ -383,6 +383,19 @@ school.get('/family/children', need('portal.family'), async (c) => {
      WHERE p.school_id=? AND p.user_id=?`).bind(sid(c), c.get('auth').id).all();
   return c.json({ children: results });
 });
+school.get('/family/children/:id/receipts', need('portal.family'), async (c) => {
+  const studentId=Number(c.req.param('id')),schoolId=sid(c),userId=c.get('auth').id;
+  const own=await c.env.DB.prepare('SELECT 1 FROM parents p JOIN student_parents sp ON sp.school_id=p.school_id AND sp.parent_id=p.id WHERE p.school_id=? AND p.user_id=? AND sp.student_id=?')
+    .bind(schoolId,userId,studentId).first();
+  if(!own)return c.json({error:'Student not found'},404);
+  const {results}=await c.env.DB.prepare(
+    `SELECT r.id,r.receipt_no,r.payer_name,r.total_minor,r.method,r.received_on,r.verify_code,ra.amount_minor AS allocated_minor
+     FROM receipt_allocations ra JOIN receipts r ON r.school_id=ra.school_id AND r.id=ra.receipt_id
+     WHERE ra.school_id=? AND ra.student_id=? AND r.status='posted'
+     ORDER BY r.received_on DESC,r.id DESC`
+  ).bind(schoolId,studentId).all();
+  return c.json({receipts:results});
+});
 school.get('/family/children/:id/ledger', need('portal.family'), async (c) => {
   const id = Number(c.req.param('id'));
   const own = await c.env.DB.prepare(
