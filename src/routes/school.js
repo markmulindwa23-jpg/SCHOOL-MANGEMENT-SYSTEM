@@ -400,6 +400,65 @@ export async function ledgerFor(db, schoolId, studentId) {
   return { entries, balanceMinor: run };
 }
 
+// ---- Daily attendance ----
+const validDay = (value) => typeof value === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(value)
+  && !Number.isNaN(Date.parse(value + 'T00:00:00Z'))
+  && new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value;
+async function teacherCanTakeAttendance(db, auth, classId) {
+  if (auth.role !== 'teacher') return true;
+  return !!(await db.prepare(
+    'SELECT 1 FROM teacher_assignments WHERE school_id=? AND teacher_user_id=? AND class_id=? LIMIT 1'
+  ).bind(auth.schoolId, auth.id, classId).first());
+}
+school.get('/attendance', need('academics.read'), async (c) => {
+  const classId = Number(c.req.query('classId')), day = c.req.query('day'), schoolId = sid(c);
+  if (!Number.isInteger(classId) || classId <= 0 || !validDay(day)) return c.json({ error: 'A valid class and date are required' }, 400);
+  const cls = await c.env.DB.prepare('SELECT id,name,stream FROM classes WHERE id=? AND school_id=?').bind(classId, schoolId).first();
+  if (!cls) return c.json({ error: 'Class not found' }, 404);
+  if (!(await teacherCanTakeAttendance(c.env.DB, c.get('auth'), classId))) return c.json({ error: 'You are not assigned to this class' }, 403);
+  const { results } = await c.env.DB.prepare(
+    `SELECT s.id,s.admission_no,s.first_name,s.last_name,s.other_names,a.status,a.recorded_by
+     FROM students s LEFT JOIN attendance a
+       ON a.school_id=s.school_id AND a.student_id=s.id AND a.day=?
+     WHERE s.school_id=? AND s.class_id=? AND s.status='active'
+     ORDER BY s.first_name,s.last_name,s.admission_no`
+  ).bind(day, schoolId, classId).all();
+  return c.json({ class: cls, day, students: results });
+});
+school.post('/attendance/bulk', need('attendance.write'), async (c) => {
+  const b = await c.req.json().catch(() => ({})), schoolId = sid(c), auth = c.get('auth');
+  const classId = Number(b.classId), day = b.day, records = b.records;
+  if (!Number.isInteger(classId) || classId <= 0 || !validDay(day) || !Array.isArray(records) || !records.length || records.length > 500) {
+    return c.json({ error: 'A valid class, date and 1–500 attendance records are required' }, 400);
+  }
+  const cls = await c.env.DB.prepare('SELECT id FROM classes WHERE id=? AND school_id=?').bind(classId, schoolId).first();
+  if (!cls) return c.json({ error: 'Class not found' }, 404);
+  if (!(await teacherCanTakeAttendance(c.env.DB, auth, classId))) return c.json({ error: 'You are not assigned to this class' }, 403);
+  const allowed = new Set(['present','absent','late','excused']), seen = new Set();
+  for (const row of records) {
+    const studentId = Number(row?.studentId);
+    if (!Number.isInteger(studentId) || studentId <= 0 || !allowed.has(row?.status) || seen.has(studentId)) {
+      return c.json({ error: 'Each student must appear once with a valid attendance status' }, 400);
+    }
+    seen.add(studentId);
+  }
+  const ids = [...seen];
+  const placeholders = ids.map(() => '?').join(',');
+  const found = await c.env.DB.prepare(
+    `SELECT id FROM students WHERE school_id=? AND class_id=? AND status='active' AND id IN (${placeholders})`
+  ).bind(schoolId, classId, ...ids).all();
+  if (found.results.length !== ids.length) return c.json({ error: 'One or more students do not belong to this active class' }, 404);
+  const statements = records.map(row => c.env.DB.prepare(
+    `INSERT INTO attendance (school_id,student_id,class_id,day,status,recorded_by)
+     VALUES (?,?,?,?,?,?)
+     ON CONFLICT(school_id,student_id,day) DO UPDATE SET
+       class_id=excluded.class_id,status=excluded.status,recorded_by=excluded.recorded_by`
+  ).bind(schoolId, Number(row.studentId), classId, day, row.status, auth.id));
+  await c.env.DB.batch(statements);
+  await audit(c.env.DB, { schoolId, actorType: 'user', actorId: auth.id, action: 'attendance.record', entity: 'class', entityId: classId, detail: { day, count: records.length }, ip: ip(c) });
+  return c.json({ saved: records.length, day, classId });
+});
+
 // ---- Academic years and terms ----
 school.get('/academic/terms', need('academics.read'), async (c) =>
   c.json({ terms: (await c.env.DB.prepare(
