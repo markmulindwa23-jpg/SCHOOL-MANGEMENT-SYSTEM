@@ -723,6 +723,6 @@ test('TIMETABLE: class schedules are tenant-scoped and reject class or teacher c
   assert.equal((await w.a.dir.post('/api/school/timetable',{...lesson,startsAt:'08:30',endsAt:'09:00'})).status,409);
   assert.equal((await w.b.dir.get('/api/school/timetable')).json.entries.length,0);
   assert.equal((await w.b.dir.post('/api/school/timetable',{...lesson,classId:A.classId})).status,404);
-  assert.equal((await w.a.dir.delete('/api/school/timetable/'+created.json.id)).status,200);
+  assert.equal((await w.a.dir.call('DELETE','/api/school/timetable/'+created.json.id)).status,200);
   assert.equal((await w.a.dir.get('/api/school/timetable')).json.entries.length,0);
 });
