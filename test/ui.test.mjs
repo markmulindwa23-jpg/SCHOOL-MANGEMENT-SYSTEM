@@ -201,12 +201,12 @@ test('UI: Director restyles the whole system from the Appearance page; others ca
   await b.go('#/appearance'); await b.until(() => b.$('#ap'), 'appearance form');
 
   // All classic palettes are available and restyle the page immediately.
-  assert.equal(b.$(' [data-preset]'.trim()).length, 10);
+  assert.equal(b.$('[data-preset]').length, 10);
   b.click(b.$('[data-preset=emerald-business]'));
   assert.equal(root().style.getPropertyValue('--brand'), '#166534');
   assert.equal(root().style.getPropertyValue('--side'), '#ffffff');
   b.set('#f-name', 'Hill Portal'); b.set('#f-tagline', 'Learning together');
-  assert.equal(b.$('.side .org b').textContent, 'Hill Portal');
+  assert.equal(b.$('.org-brand b').textContent, 'Hill Portal');
   b.set('#f-mode', 'dark'); assert.equal(root().dataset.mode, 'dark');
   b.set('#f-font', 'serif'); assert.ok(root().style.getPropertyValue('--font').includes('Georgia'));
   b.set('#f-radius', 'round'); assert.equal(root().style.getPropertyValue('--radius'), '12px');
@@ -255,9 +255,9 @@ test('UI: a hostile system name is shown as text, not run', async () => {
   env.sqlite.prepare("INSERT INTO app_settings (school_id,key,value) VALUES (?,'theme',?)").run(sid, JSON.stringify({ name: '<img src=x onerror=window.__pwned=1>', tagline: '<b>x</b>', logo: 'javascript:alert(1)' }));
   const b = await browser(env, '#/login'); await b.until(() => b.$('#login'), 'login');
   b.set('#f-schoolCode', 'EVIL5678'); b.set('#f-username', 'boss'); b.set('#f-password', PW); b.submit('#login');
-  await b.until(() => b.$('.side .org b'), 'shell');
+  await b.until(() => b.$('.shell .org-brand b'), 'shell');
   assert.equal(b.$('.side .org b').textContent, 'Evil School');   // a corrupted stored theme is rejected whole; the school's real name is used
-  assert.equal(b.$('.side img'), null); assert.equal(b.dom.window.__pwned, undefined);
+  assert.equal(b.$('.org-brand img'), null); assert.equal(b.dom.window.__pwned, undefined);
 });
 
 test('UI: platform controls public sign-in; school branding appears after login', async () => {
