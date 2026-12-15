@@ -201,12 +201,12 @@ test('UI: Director restyles the whole system from the Appearance page; others ca
   await b.go('#/appearance'); await b.until(() => b.$('#ap'), 'appearance form');
 
   // All classic palettes are available and restyle the page immediately.
-  assert.equal(b.$('[data-preset]').length, 10);
+  assert.equal(b.$$('[data-preset]').length, 10);
   b.click(b.$('[data-preset=emerald-business]'));
   assert.equal(root().style.getPropertyValue('--brand'), '#166534');
   assert.equal(root().style.getPropertyValue('--side'), '#ffffff');
   b.set('#f-name', 'Hill Portal'); b.set('#f-tagline', 'Learning together');
-  assert.equal(b.$('.side .org b').textContent, 'Hill Portal');
+  assert.equal(b.$('.reference-topbar .org-brand .t b').textContent, 'Hill Portal');
   b.set('#f-mode', 'dark'); assert.equal(root().dataset.mode, 'dark');
   b.set('#f-font', 'serif'); assert.ok(root().style.getPropertyValue('--font').includes('Georgia'));
   b.set('#f-radius', 'round'); assert.equal(root().style.getPropertyValue('--radius'), '12px');
@@ -229,16 +229,16 @@ test('UI: Director restyles the whole system from the Appearance page; others ca
 
   // Staff receive the school's private theme and current workspace identity.
   const t2 = await signIn('tom');
-  assert.equal(t2.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#5b2a6e');
-  assert.equal(t2.$('.workspace-school').textContent, 'Hill Primary');
+  assert.equal(t2.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#6b21a8');
+  assert.equal(t2.$('.reference-topbar .org-brand .t small').textContent, 'Hill Primary');
   assert.equal(t2.dom.window.document.title, 'Hill Portal');
   // The public sign-in and opening splash stay on the platform owner's branding,
   // even after the visitor enters a valid school code.
   const out = await browser(env, '#/login'); await out.until(() => out.$('#login'), 'login');
-  assert.equal(out.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#14795a');
+  assert.equal(out.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#173b63');
   assert.equal(out.$('.lx-name').textContent, 'School Management System');
   const code = out.$('#f-schoolCode'); code.value = 'HILL1234'; code.dispatchEvent(new out.dom.window.Event('change', { bubbles: true }));
-  assert.equal(out.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#14795a');
+  assert.equal(out.dom.window.document.documentElement.style.getPropertyValue('--brand'), '#173b63');
 
   // Reset puts the default back
   await b.until(() => b.$('#apreset'), 'reset button'); b.click(b.$('#apreset'));
@@ -255,8 +255,8 @@ test('UI: a hostile system name is shown as text, not run', async () => {
   env.sqlite.prepare("INSERT INTO app_settings (school_id,key,value) VALUES (?,'theme',?)").run(sid, JSON.stringify({ name: '<img src=x onerror=window.__pwned=1>', tagline: '<b>x</b>', logo: 'javascript:alert(1)' }));
   const b = await browser(env, '#/login'); await b.until(() => b.$('#login'), 'login');
   b.set('#f-schoolCode', 'EVIL5678'); b.set('#f-username', 'boss'); b.set('#f-password', PW); b.submit('#login');
-  await b.until(() => b.$('.side .org b'), 'shell');
-  assert.equal(b.$('.side .org b').textContent, 'Evil School');   // a corrupted stored theme is rejected whole; the school's real name is used
+  await b.until(() => b.$('.reference-topbar .org-brand .t b'), 'shell');
+  assert.equal(b.$('.reference-topbar .org-brand .t b').textContent, 'Evil School');   // a corrupted stored theme is rejected whole; the school's real name is used
   assert.equal(b.$('.side img'), null); assert.equal(b.dom.window.__pwned, undefined);
 });
 
@@ -292,7 +292,7 @@ test('UI: platform controls public sign-in; school branding appears after login'
   await b.until(() => b.$('#logout'), 'signed in');
   // The current shell displays school identity in its workspace header; the old
   // school-splash-* elements were removed when the post-login splash was retired.
-  assert.equal(b.$('.workspace-school').textContent, 'Hill Primary');
+  assert.equal(b.$('.reference-topbar .org-brand .t b').textContent, 'Hill Primary School');
   assert.equal(b.dom.window.document.title, 'Hill Primary School');
   assert.equal(b.dom.window.localStorage.getItem('sms.user'), 'grace');
   assert.ok(!JSON.stringify(Object.entries(b.dom.window.localStorage)).includes(PW));
@@ -438,10 +438,10 @@ test('UI: privacy policy and terms open without signing in and are linked from s
   const hrefs = () => b.$$('a').map((a) => a.getAttribute('href'));
   assert.ok(hrefs().includes('#/privacy') && hrefs().includes('#/terms'));
   b.click(b.$('a[href="#/privacy"]'));
-  await b.until(() => b.$('h1')?.textContent === 'Privacy policy', 'privacy page');
+  await b.until(() => b.$('#app h1')?.textContent === 'Privacy policy', 'privacy page');
   assert.ok(b.text().includes('Personal Data Protection Office') && b.text().includes('does not show a student'));
   assert.ok(!b.text().includes('undefined'));
-  await b.go('#/terms'); await b.until(() => b.$('h1')?.textContent === 'Terms and conditions', 'terms page');
+  await b.go('#/terms'); await b.until(() => b.$('#app h1')?.textContent === 'Terms and conditions', 'terms page');
   assert.ok(b.$('a[href="#/privacy"]'));
   await b.go('#/register'); await b.until(() => b.$('#reg'), 'register');
   assert.ok(hrefs().includes('#/privacy') && hrefs().includes('#/terms'));

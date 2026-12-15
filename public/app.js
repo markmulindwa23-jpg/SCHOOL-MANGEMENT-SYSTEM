@@ -374,7 +374,7 @@ function getPrefs() {
     if (localStorage.getItem('sms.nav-layout-reset-v4') !== '1') {
       const saved = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {};
       localStorage.setItem('sms.prefs', JSON.stringify({ ...saved, pos: pick(saved.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(saved.align, ['start', 'middle', 'end'], 'start'), pinned: false, labels: false }));
-      localStorage.setItem('sms.nav-layout-reset-v3', '1');
+      localStorage.setItem('sms.nav-layout-reset-v4', '1');
     }
   } catch (e) { /* storage unavailable */ }
   let p = {}; try { p = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {}; } catch (e) { p = {}; }
@@ -1337,7 +1337,7 @@ async function appearancePage() {
     $('#photoprev').innerHTML = draft.loginImage ? `<img class="logo" src="${esc(draft.loginImage)}" alt="Current sign-in photo">` : '<span class="muted">No photo</span>';
     $('#photoclear').disabled = !draft.loginImage;
   };
-  const preview = () => { applyTheme(draft); const o = $('.side .org b'); if (o) o.textContent = shownName(state.shown); const p = $('#theme-preview-name'); if (p) p.textContent = shownName(draft); };
+  const preview = () => { applyTheme(draft); const o = $('.reference-topbar .org-brand .t b') || $('.side .org b'); if (o) o.textContent = shownName(state.shown); const p = $('#theme-preview-name'); if (p) p.textContent = shownName(draft); };
   sync();
   form.addEventListener('input', (e) => {
     const n = e.target.name; if (!n || !(n in draft)) return;
@@ -1850,9 +1850,33 @@ fillSplash(state.theme);
 render();
 // The static white boot screen is only needed until the first app view is painted.
 document.getElementById('boot-screen')?.remove();
-boot().then(render).catch((error) => {
+// The first render() above paints the public form straight away, so the person may already
+// be typing when the session check finishes. Keep what they typed across this redraw.
+function snapshotFormValues() {
+  const saved = {};
+  document.querySelectorAll('#app input[id], #app textarea[id], #app select[id]').forEach((el) => {
+    if (el.type === 'password' || el.type === 'file' || el.type === 'hidden') { if (el.type !== 'password') return; }
+    saved[el.id] = el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value;
+  });
+  const active = document.activeElement && document.activeElement.id ? document.activeElement.id : null;
+  return { saved, active };
+}
+function restoreFormValues(snap) {
+  Object.keys(snap.saved).forEach((id) => {
+    const el = document.getElementById(id); if (!el) return;
+    if (el.type === 'checkbox' || el.type === 'radio') { if (snap.saved[id]) el.checked = true; }
+    else if (snap.saved[id] && !el.value) el.value = snap.saved[id];
+  });
+  if (snap.active) { const el = document.getElementById(snap.active); if (el && el.focus) { try { el.focus(); } catch (e) { /* ignore */ } } }
+}
+async function renderAfterStartup() {
+  const snap = state.me ? null : snapshotFormValues();
+  await render();
+  if (snap) restoreFormValues(snap);
+}
+boot().then(renderAfterStartup).catch((error) => {
   console.error('Application startup could not complete', error);
-  render();
+  renderAfterStartup();
 });
 // The automatic opening splash is disabled; retain the signed-in school welcome dashboard.
 
