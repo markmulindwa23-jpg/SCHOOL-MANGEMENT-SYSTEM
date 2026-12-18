@@ -695,7 +695,7 @@ function shell(inner) {
   const cur = currentPath();
   const links = navHtml(items, cur);
   $('#app').innerHTML = `<div class="shell reference-shell">
-    <div class="offline-notice" id="offline-notice" role="status" hidden>Offline mode: showing previously saved school information. Changes cannot be submitted until you reconnect.</div>
+    <div class="offline-notice" id="offline-notice" role="status" hidden>Offline workspace: view previously saved records. Fee receipts, fee charges and expenses can be queued on this device; other changes need an internet connection.</div>
     <header class="reference-topbar" aria-label="System header">
       <div class="org">
         <a class="org-brand" href="#/" aria-label="Go to dashboard">${logoImg('logo', false)}<span class="t"><b>${esc(shownName(state.shown))}</b><small>${esc(platform ? 'Platform workspace' : (state.school?.name || 'School workspace'))}</small></span></a>
@@ -1827,11 +1827,16 @@ document.addEventListener('click', async (event) => {
   if (!installPrompt) { toast('Open your browser menu and choose Install app or Add to Home Screen.'); return; }
   installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; btn.hidden = true;
 });
-function updateConnectionStatus() {
+async function updateConnectionStatus() {
   const el = document.querySelector('#connection-status'); if (!el) return;
-  el.textContent=navigator.onLine?'Online · connected to school records':'Offline · saved information only';
+  let pending = 0;
+  try { pending = (await pendingOfflineWrites()).length; } catch (_) {}
+  const connection = navigator.onLine ? 'Online · connected to school records' : 'Offline · viewing saved records';
+  el.textContent = pending ? connection + ' · ' + pending + ' change' + (pending === 1 ? '' : 's') + ' waiting to sync' : connection;
   const notice=document.querySelector('#offline-notice');if(notice)notice.hidden=navigator.onLine;
-  el.dataset.online = navigator.onLine ? '1' : '0'; el.hidden = false;
+  el.dataset.online = navigator.onLine ? '1' : '0';
+  el.dataset.pending = String(pending);
+  el.hidden = false;
 }
 window.addEventListener('online', () => { updateConnectionStatus(); syncOfflineWrites(); });
 window.addEventListener('offline', updateConnectionStatus);
