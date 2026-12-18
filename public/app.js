@@ -368,17 +368,17 @@ const icon = (n) => (ICONS[n] ? `<svg class="ic" viewBox="0 0 24 24" aria-hidden
 
 /* ---------- personal menu preferences (kept on this device only) ---------- */
 function getPrefs() {
-  // One-time reset: restore the original full-height left navigation for existing devices.
-  // Keep the user's theme choice; only reset saved sidebar layout preferences.
+  // Restore the full, labelled school navigation after the compact-dock experiment.
+  // Keep each user's theme choice and migrate only the navigation layout once.
   try {
-    if (localStorage.getItem('sms.nav-layout-reset-v4') !== '1') {
+    if (localStorage.getItem('sms.nav-layout-reset-v5') !== '1') {
       const saved = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {};
-      localStorage.setItem('sms.prefs', JSON.stringify({ ...saved, pos: pick(saved.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(saved.align, ['start', 'middle', 'end'], 'start'), pinned: false, labels: false }));
-      localStorage.setItem('sms.nav-layout-reset-v4', '1');
+      localStorage.setItem('sms.prefs', JSON.stringify({ ...saved, pos: 'left', align: 'start', pinned: true, labels: true }));
+      localStorage.setItem('sms.nav-layout-reset-v5', '1');
     }
   } catch (e) { /* storage unavailable */ }
   let p = {}; try { p = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {}; } catch (e) { p = {}; }
-  return { pos: pick(p.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(p.align, ['start', 'middle', 'end'], 'middle'), pinned: p.pinned === true, labels: p.labels === true, mode: pick(p.mode, ['light', 'dark', 'glass', 'auto'], null), preset: PRESETS.some((x) => x.id === p.preset) ? p.preset : '' };
+  return { pos: pick(p.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(p.align, ['start', 'middle', 'end'], 'start'), pinned: p.pinned !== false, labels: p.labels !== false, mode: pick(p.mode, ['light', 'dark', 'glass', 'auto'], null), preset: PRESETS.some((x) => x.id === p.preset) ? p.preset : '' };
 }
 function setPref(k, v) {
   const p = { ...getPrefs(), [k]: v };
