@@ -2886,3 +2886,36 @@ body.api-loading .route-progress {
     border-radius:16px !important;
   }
 }
+
+
+/* Clear, visible connection state for offline-first workspaces. */
+.connection-status {
+  max-width:min(92vw,460px);
+  padding:9px 14px;
+  border:1px solid #d8e7dd;
+  border-radius:999px;
+  background:#f1f8f3;
+  color:#205b40;
+  box-shadow:0 5px 18px rgba(19,65,44,.09);
+  font-size:12px;
+  font-weight:650;
+  line-height:1.35;
+}
+.connection-status[data-online="0"] {
+  border-color:#e8d6b8;
+  background:#fff8eb;
+  color:#81521b;
+}
+.connection-status[data-pending]:not([data-pending="0"]) {
+  border-radius:12px;
+}
+#offline-notice {
+  border:1px solid #ead8b8;
+  border-radius:12px;
+  background:#fff8eb;
+  color:#714b1d;
+  padding:11px 14px;
+  margin:10px 0 14px;
+  font-size:13px;
+  line-height:1.5;
+}
