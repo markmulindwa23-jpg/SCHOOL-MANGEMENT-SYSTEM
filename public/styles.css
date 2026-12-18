@@ -2797,3 +2797,92 @@ body.api-loading .route-progress {
  .shell.reference-shell .side-grip { display:none; }
  .shell.reference-shell .reference-side { order:2; }
 }
+
+
+/* PEERS-style school workspace polish: restore a visible, full-height navigation rail. */
+:root {
+  --side:#123f34;
+  --on-side:#f7fbf8;
+  --side-label:#a8c8bb;
+  --side-icon:#c4ded2;
+  --nav-hover:#1b5546;
+  --nav-active:#dff3e8;
+  --on-nav-active:#123f34;
+  --brand:#1d6b4f;
+  --accent:#86c96b;
+  --action:#1d6b4f;
+  --action-hover:#15563f;
+  --on-action:#ffffff;
+  --link:#176346;
+  --focus:#4b9d74;
+}
+@media (min-width:861px) {
+  .shell.reference-shell {
+    grid-template-columns:248px minmax(0,1fr) !important;
+    column-gap:26px !important;
+    padding:18px 26px !important;
+  }
+  .shell.reference-shell[data-pos="right"] {
+    grid-template-columns:minmax(0,1fr) 248px !important;
+  }
+  .shell.reference-shell[data-labels="1"] > .reference-side {
+    width:248px !important;
+  }
+  .shell.reference-shell > .reference-side {
+    min-height:calc(100vh - 36px);
+    border:0 !important;
+    border-radius:20px !important;
+    background:linear-gradient(165deg,#164b3d 0%,#10382f 100%) !important;
+    box-shadow:0 12px 32px rgba(13,55,42,.12) !important;
+  }
+  .shell.reference-shell .reference-side nav {
+    padding:14px 12px 18px;
+    gap:5px;
+  }
+  .shell.reference-shell .reference-side nav a,
+  .shell.reference-shell .reference-side nav .grp > .gh {
+    min-height:43px;
+    border-radius:11px;
+  }
+  .shell.reference-shell .reference-side nav a[aria-current="page"] {
+    background:#e0f3e8 !important;
+    color:#123f34 !important;
+    box-shadow:inset 3px 0 0 #8bd16d;
+  }
+  .shell.reference-shell .reference-side nav a[aria-current="page"] .ic {
+    color:#176346 !important;
+  }
+  .shell.reference-shell .reference-side .reference-menu-caption,
+  .shell.reference-shell .reference-side .reference-side-foot {
+    color:#d5e9df;
+  }
+  .shell.reference-shell .reference-side .reference-side-foot {
+    border-top:1px solid rgba(255,255,255,.16);
+  }
+  .shell.reference-shell > main {
+    max-width:none;
+    padding:22px 12px 60px !important;
+  }
+}
+.reference-topbar {
+  min-height:70px;
+  border:1px solid rgba(18,63,52,.08);
+  box-shadow:0 6px 24px rgba(25,45,35,.045);
+}
+.reference-search { border:1px solid #e8eee9; }
+.shell.reference-shell .head { margin-bottom:24px; }
+.shell.reference-shell .head h1 { font-size:clamp(1.55rem,2.1vw,2rem); }
+.shell.reference-shell .panel { border-radius:20px; }
+.shell.reference-shell .facts div { transition:transform .16s ease,box-shadow .16s ease; }
+.shell.reference-shell .facts div:hover {
+  transform:translateY(-2px);
+  box-shadow:0 8px 22px rgba(25,45,35,.07);
+}
+.shell.reference-shell .btn { border-radius:11px; }
+@media (max-width:860px) {
+  .shell.reference-shell { padding:10px !important; }
+  .shell.reference-shell .reference-side {
+    background:#123f34 !important;
+    border-radius:16px !important;
+  }
+}
