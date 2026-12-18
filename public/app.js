@@ -1783,6 +1783,7 @@ async function boot(generation = bootGeneration) {
   state.sessionCheckError = null;
   state.me = me;
   state.csrf = me.csrfToken;
+  updateConnectionStatus();
   if (me.type === 'school') { syncOfflineWrites();
     // Keep the workspace usable if the optional school profile or appearance endpoint
     // is temporarily unavailable. The actual API error is visible instead of being
