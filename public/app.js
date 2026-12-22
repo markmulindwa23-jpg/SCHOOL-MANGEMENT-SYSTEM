@@ -1545,10 +1545,17 @@ async function staffPage() {
 async function reportDialog(studentId) {
   try {
     const { reports } = await api('GET', '/academics/reports/' + studentId);
-    dialog('Report cards', (reports.length ? reports.map((r) => `<h3>${esc(r.term)}</h3>${r.position ? `<p>Position ${r.position} of ${r.outOf}</p>` : ''}` + table([{ h: 'Subject' }, { h: 'Mark %', r: 1 }, { h: 'Grade' }], r.subjects.map((x) => `<tr><td>${esc(x.subject)}</td><td class="r">${x.percent}</td><td>${esc(x.grade)}</td></tr>`), `<tfoot><tr><td>Average</td><td class="r">${r.average}</td><td></td></tr></tfoot>`)).join('') : empty('No report cards yet', 'They appear here after the school publishes them.')) + '<div class="foot"><button class="btn alt" type="button" id="rp">Print</button><button class="btn" data-close>Close</button></div>', { wide: true, onMount: (el) => $('#rp', el).addEventListener('click', () => {
-      const copy = el.cloneNode(true); copy.querySelectorAll('button').forEach((x) => x.remove());
+    dialog('Report cards', (reports.length ? reports.map((r) => `<h3>${esc(r.term)}</h3>${r.position ? `<p>Position ${r.position} of ${r.outOf}</p>` : ''}` + table([{ h: 'Subject' }, { h: 'Mark %', r: 1 }, { h: 'Grade' }], r.subjects.map((x) => `<tr><td>${esc(x.subject)}</td><td class="r">${x.percent}</td><td>${esc(x.grade)}</td></tr>`), `<tfoot><tr><td>Average</td><td class="r">${r.average}</td><td></td></tr></tfoot>`) + (can('reports.publish')
+      ? `<form data-com="${r.termId}">${field('Class teacher comment', 'teacherComment', `maxlength="300" value="${esc(r.teacherComment)}"`)}${field('Headteacher comment', 'headComment', `maxlength="300" value="${esc(r.headComment)}"`)}<button class="btn alt" type="submit">Save comments</button></form>`
+      : `${r.teacherComment ? `<p>Class teacher: ${esc(r.teacherComment)}</p>` : ''}${r.headComment ? `<p>Headteacher: ${esc(r.headComment)}</p>` : ''}`)).join('') : empty('No report cards yet', 'They appear here after the school publishes them.')) + '<div class="foot"><button class="btn alt" type="button" id="rp">Print</button><button class="btn" data-close>Close</button></div>', { wide: true, onMount: (el) => { el.querySelectorAll('[data-com]').forEach((f) => f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try { await api('PUT', `/academics/reports/${studentId}/comments`, { ...formData(f), termId: +f.dataset.com }); toast('Comments saved'); } catch (err) { fail(err); }
+    })); $('#rp', el).addEventListener('click', () => {
+      const copy = el.cloneNode(true);
+      copy.querySelectorAll('form[data-com]').forEach((f) => { const live = el.querySelector(`[data-com="${f.dataset.com}"]`); f.outerHTML = [['teacherComment', 'Class teacher'], ['headComment', 'Headteacher']].map(([n, l]) => (live.elements[n].value ? `<p>${l}: ${esc(live.elements[n].value)}</p>` : '')).join(''); });
+      copy.querySelectorAll('button').forEach((x) => x.remove());
       $('#print-root').innerHTML = `<div class="receipt-doc"><h2>${esc(state.school?.name || '')}</h2>${copy.innerHTML}</div>`; window.print();
-    }) });
+    }); } });
   } catch (e) { fail(e); }
 }
 async function timetablePage() {

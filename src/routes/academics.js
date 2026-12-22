@@ -121,14 +121,23 @@ academics.post('/reports/publish', need('reports.publish'), async (c) => {
   return c.json({ published: rows.length });
 });
 
+academics.put('/reports/:studentId/comments', need('reports.publish'), async (c) => {
+  const b = await c.req.json().catch(() => ({})), text = (v) => String(v || '').trim().slice(0, 300);
+  const r = await c.env.DB.prepare('UPDATE report_cards SET teacher_comment=?,head_comment=? WHERE school_id=? AND student_id=? AND term_id=?')
+    .bind(text(b.teacherComment), text(b.headComment), sid(c), Number(c.req.param('studentId')), Number(b.termId)).run();
+  if (!r.meta.changes) return c.json({ error: 'Publish the report card first' }, 404);
+  await log(c, 'report.comment', { studentId: Number(c.req.param('studentId')), termId: b.termId });
+  return c.json({ ok: true });
+});
+
 // Staff with academics.read see any student; a parent sees only linked children.
 academics.get('/reports/:studentId', async (c) => {
   const a = c.get('auth'), db = c.env.DB, s = sid(c), id = Number(c.req.param('studentId'));
   const allowed = a.perms.includes('academics.read') ? await owns(db, 'students', s, id)
     : a.perms.includes('portal.family') && await db.prepare('SELECT 1 FROM parents p JOIN student_parents sp ON sp.school_id=p.school_id AND sp.parent_id=p.id WHERE p.school_id=? AND p.user_id=? AND sp.student_id=?').bind(s, a.id, id).first();
   if (!allowed) return c.json({ error: 'Student not found' }, 404);
-  const { results } = await db.prepare('SELECT summary_json FROM report_cards WHERE school_id=? AND student_id=? AND published=1 ORDER BY term_id DESC').bind(s, id).all();
-  return c.json({ reports: results.map((r) => JSON.parse(r.summary_json)) });
+  const { results } = await db.prepare('SELECT term_id,summary_json,teacher_comment,head_comment FROM report_cards WHERE school_id=? AND student_id=? AND published=1 ORDER BY term_id DESC').bind(s, id).all();
+  return c.json({ reports: results.map((r) => ({ ...JSON.parse(r.summary_json), termId: r.term_id, teacherComment: r.teacher_comment || '', headComment: r.head_comment || '' })) });
 });
 
 academics.get('/teacher-classes', need('users.manage'), async (c) => c.json({ assigned: (await c.env.DB.prepare('SELECT user_id,class_id FROM teacher_classes WHERE school_id=?').bind(sid(c)).all()).results }));

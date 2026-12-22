@@ -686,6 +686,10 @@ test('attendance, marks and report cards stay inside one school', async () => {
   assert.equal((await d.get(`/api/academics/reports/${id}`)).json.reports.length, 0);
   assert.equal((await d.post('/api/academics/reports/publish', { classId: s.classId, termId: s.termId })).json.published, 1);
   assert.deepEqual((await d.get(`/api/academics/reports/${id}`)).json.reports[0].subjects, [{ subject: 'Maths', percent: 90, grade: 'D1' }]);
+  assert.equal((await d.put(`/api/academics/reports/${id}/comments`, { termId: s.termId, headComment: 'Good work' })).status, 200);
+  await d.post('/api/academics/reports/publish', { classId: s.classId, termId: s.termId });
+  assert.equal((await d.get(`/api/academics/reports/${id}`)).json.reports[0].headComment, 'Good work');
+  assert.equal((await w.b.dir.put(`/api/academics/reports/${id}/comments`, { termId: s.termId })).status, 404);
   assert.equal((await w.b.dir.get(`/api/academics/reports/${id}`)).status, 404);
 });
 
