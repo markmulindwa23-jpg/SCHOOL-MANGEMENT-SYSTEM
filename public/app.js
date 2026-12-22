@@ -215,7 +215,7 @@ const FONT_STACKS = {
 const RADII = { sharp: ['0px', '0px'], soft: ['6px', '10px'], round: ['12px', '18px'] };
 const PRESETS = [
   { id: 'corporate-blue', label: 'Corporate Blue', t: { mode: 'light', primary: '#173b63', accent: '#15966b', sidebar: '#ffffff', splashBg: '#102b49' } },
-  { id: 'midnight-professional', label: 'Midnight Professional', t: { mode: 'dark', primary: '#3b82f6', accent: '#10b981', sidebar: '#111827', splashBg: '#0b1220' } },
+  { id: 'midnight-professional', label: 'Midnight Professional', t: { mode: 'dark', primary: '#14b8a6', accent: '#94a3b8', sidebar: '#111827', splashBg: '#080d16', loadingBg: '#080d16', loadingAccent: '#5eead4' } },
   { id: 'slate-teal', label: 'Slate & Teal', t: { mode: 'light', primary: '#334155', accent: '#0d9488', sidebar: '#ffffff', splashBg: '#263548' } },
   { id: 'indigo-executive', label: 'Indigo Executive', t: { mode: 'light', primary: '#4338ca', accent: '#818cf8', sidebar: '#ffffff', splashBg: '#27245c' } },
   { id: 'emerald-business', label: 'Emerald Business', t: { mode: 'light', primary: '#166534', accent: '#22a06b', sidebar: '#ffffff', splashBg: '#123b30' } },
