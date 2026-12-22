@@ -59,20 +59,40 @@ finance.post('/charges', need('finance.journal'), async (c) => {
   return r.error ? c.json({ error: r.error }, r.status) : c.json({ journalNo: r.journalNo }, 201);
 });
 // Charge every active student in a class. Students already charged for the term are skipped.
+// One journal and a fixed number of statements, so class size does not affect D1's per-request
+// query limit, and the whole class is charged or nobody is.
 finance.post('/charges/bulk', need('finance.journal'), async (c) => {
-  const b = await c.req.json().catch(() => ({})), s = sid(c);
-  const cls = await c.env.DB.prepare('SELECT id FROM classes WHERE id=? AND school_id=?').bind(Number(b.classId), s).first();
+  const b = await c.req.json().catch(() => ({})), s = sid(c), db = c.env.DB, uid = c.get('auth').id;
+  const cls = await db.prepare('SELECT id FROM classes WHERE id=? AND school_id=?').bind(Number(b.classId), s).first();
   if (!cls) return c.json({ error: 'Class not found' }, 404);
-  const { results } = await c.env.DB.prepare("SELECT id FROM students WHERE school_id=? AND class_id=? AND status='active'").bind(s, cls.id).all();
-  if (!results.length) return c.json({ error: 'There are no active students in this class' }, 400);
-  let charged = 0, skipped = 0;
-  for (const st of results) {
-    const r = await chargeStudent(c.env.DB, s, c.get('auth').id, ip(c), { ...b, studentId: st.id });
-    if (r.status === 201) charged++;
-    else if (r.status === 409) skipped++;
-    else return c.json({ error: r.error, charged, skipped }, r.status);
-  }
-  return c.json({ charged, skipped });
+  if (!posInt(b.amountMinor)) return c.json({ error: 'amountMinor must be a positive whole number' }, 400);
+  const fi = await db.prepare('SELECT id,income_account_id FROM fee_items WHERE id=? AND school_id=?').bind(Number(b.feeItemId), s).first();
+  const term = await db.prepare('SELECT id FROM academic_terms WHERE id=? AND school_id=?').bind(Number(b.termId), s).first();
+  if (!fi || !term) return c.json({ error: 'Fee item or term not found' }, 404);
+
+  const IN_CLASS = "FROM students st WHERE st.school_id=? AND st.class_id=? AND st.status='active'";
+  const DUE = `${IN_CLASS} AND NOT EXISTS (SELECT 1 FROM fee_charges f WHERE f.school_id=st.school_id AND f.student_id=st.id AND f.term_id=? AND f.fee_item_id=?)`;
+  const due = [s, cls.id, term.id, fi.id];
+  const total = (await db.prepare(`SELECT COUNT(*) n ${IN_CLASS}`).bind(s, cls.id).first()).n;
+  if (!total) return c.json({ error: 'There are no active students in this class' }, 400);
+  if (!(await db.prepare(`SELECT COUNT(*) n ${DUE}`).bind(...due).first()).n) return c.json({ charged: 0, skipped: total });
+
+  const no = await nextNo(db, s, 'journal_seq', 'JV');
+  const desc = b.description || 'Fee charge';
+  const out = await db.batch([
+    db.prepare("INSERT INTO journals (school_id,journal_no,entry_date,memo,source,posted_by) VALUES (?,?,date('now'),?,'fee_charge',?)").bind(s, no, desc, uid),
+    db.prepare(`INSERT INTO journal_lines (school_id,journal_id,account_id,debit_minor,credit_minor,student_id)
+      SELECT ?,(${J}),(SELECT id FROM accounts WHERE school_id=? AND code='1200'),?,0,st.id ${DUE}`).bind(s, s, no, s, b.amountMinor, ...due),
+    db.prepare(`INSERT INTO journal_lines (school_id,journal_id,account_id,debit_minor,credit_minor,student_id)
+      SELECT ?,(${J}),?,0,?,st.id ${DUE}`).bind(s, s, no, fi.income_account_id, b.amountMinor, ...due),
+    db.prepare(`INSERT INTO student_ledgers (school_id,student_id,term_id,entry_type,amount_minor,description,journal_id,created_by)
+      SELECT ?,st.id,?,'charge',?,?,(${J}),? ${DUE}`).bind(s, term.id, b.amountMinor, desc, s, no, uid, ...due),
+    db.prepare(`INSERT INTO fee_charges (school_id,student_id,term_id,fee_item_id,ledger_entry_id)
+      SELECT school_id,student_id,term_id,?,id FROM student_ledgers WHERE school_id=? AND journal_id=(${J})`).bind(fi.id, s, s, no),
+  ]);
+  const charged = out[4].meta.changes;
+  await audit(db, { schoolId: s, actorType: 'user', actorId: uid, action: 'fee.charge.bulk', entity: 'class', entityId: cls.id, detail: { amountMinor: b.amountMinor, charged, journal: no }, ip: ip(c) });
+  return c.json({ charged, skipped: total - charged });
 });
 
 finance.get('/outstanding', need('finance.read'), async (c) => {
@@ -161,6 +181,9 @@ finance.post('/receipts', need('finance.receipt'), async (c) => {
       const prior = await db.prepare('SELECT receipt_no,verify_code,total_minor FROM receipts WHERE school_id=? AND client_operation_id=?').bind(s, operationId).first();
       if (prior) return c.json({ receiptNo: prior.receipt_no, verifyCode: prior.verify_code, totalMinor: prior.total_minor, duplicate: true }, 200);
     }
+    if (String(error.message).includes('payment exceeds outstanding balance')) {
+      return c.json({ error: 'The balance has just changed. Check it and try again.' }, 409);
+    }
     throw error;
   }
   await audit(db, { schoolId: s, actorType: 'user', actorId: uid, action: 'receipt.issue', entity: 'receipt', entityId: rno, detail: { totalMinor: total, students: allocs.length }, ip: ip(c) });
@@ -191,17 +214,23 @@ finance.post('/receipts/:no/reverse', need('finance.approve'), async (c) => {
   const cb = await db.prepare('SELECT account_id FROM cashbooks WHERE id=? AND school_id=?').bind(r.cashbook_id, s).first();
   const orig = await db.prepare('SELECT id FROM journals WHERE school_id=? AND memo=? AND source=?').bind(s, `Receipt ${r.receipt_no}`, 'receipt').first();
   const jno = await nextNo(db, s, 'journal_seq', 'JV');
-  await db.batch([
-    db.prepare("INSERT INTO journals (school_id,journal_no,entry_date,memo,source,reverses_journal_id,posted_by) VALUES (?,?,date('now'),?,'reversal',?,?)").bind(s, jno, `Reversal of ${r.receipt_no}: ${String(reason).slice(0, 200)}`, orig?.id ?? null, uid),
-    db.prepare(`INSERT INTO journal_lines (school_id,journal_id,account_id,debit_minor,credit_minor) VALUES (?,(${J}),?,0,?)`).bind(s, s, jno, cb.account_id, r.total_minor),
-    db.prepare(`INSERT INTO journal_lines (school_id,journal_id,account_id,debit_minor,credit_minor,student_id)
-      SELECT ?,(${J}),(SELECT id FROM accounts WHERE school_id=? AND code='1200'),amount_minor,0,student_id FROM receipt_allocations WHERE school_id=? AND receipt_id=?`).bind(s, s, jno, s, s, r.id),
-    db.prepare(`INSERT INTO student_ledgers (school_id,student_id,entry_type,amount_minor,description,receipt_id,journal_id,reverses_entry_id,created_by)
-      SELECT ?,student_id,'reversal',amount_minor,?,?,(${J}),ledger_entry_id,? FROM receipt_allocations WHERE school_id=? AND receipt_id=?`).bind(s, `Reversal of ${r.receipt_no}`, r.id, s, jno, uid, s, r.id),
-    db.prepare(`INSERT INTO financial_transactions (school_id,cashbook_id,txn_date,direction,amount_minor,description,receipt_id,journal_id,created_by)
-      VALUES (?,?,date('now'),'out',?,?,?,(${J}),?)`).bind(s, r.cashbook_id, r.total_minor, `Reversal of ${r.receipt_no}`, r.id, s, jno, uid),
-    db.prepare("UPDATE receipts SET status='reversed', approved_by=? WHERE id=? AND school_id=?").bind(uid, r.id, s),
-  ]);
+  try {
+    await db.batch([
+      db.prepare("INSERT INTO journals (school_id,journal_no,entry_date,memo,source,reverses_journal_id,posted_by) VALUES (?,?,date('now'),?,'reversal',?,?)").bind(s, jno, `Reversal of ${r.receipt_no}: ${String(reason).slice(0, 200)}`, orig?.id ?? null, uid),
+      db.prepare(`INSERT INTO journal_lines (school_id,journal_id,account_id,debit_minor,credit_minor) VALUES (?,(${J}),?,0,?)`).bind(s, s, jno, cb.account_id, r.total_minor),
+      db.prepare(`INSERT INTO journal_lines (school_id,journal_id,account_id,debit_minor,credit_minor,student_id)
+        SELECT ?,(${J}),(SELECT id FROM accounts WHERE school_id=? AND code='1200'),amount_minor,0,student_id FROM receipt_allocations WHERE school_id=? AND receipt_id=?`).bind(s, s, jno, s, s, r.id),
+      db.prepare(`INSERT INTO student_ledgers (school_id,student_id,entry_type,amount_minor,description,receipt_id,journal_id,reverses_entry_id,created_by)
+        SELECT ?,student_id,'reversal',amount_minor,?,?,(${J}),ledger_entry_id,? FROM receipt_allocations WHERE school_id=? AND receipt_id=?`).bind(s, `Reversal of ${r.receipt_no}`, r.id, s, jno, uid, s, r.id),
+      db.prepare(`INSERT INTO financial_transactions (school_id,cashbook_id,txn_date,direction,amount_minor,description,receipt_id,journal_id,created_by)
+        VALUES (?,?,date('now'),'out',?,?,?,(${J}),?)`).bind(s, r.cashbook_id, r.total_minor, `Reversal of ${r.receipt_no}`, r.id, s, jno, uid),
+      db.prepare("UPDATE receipts SET status='reversed', approved_by=? WHERE id=? AND school_id=?").bind(uid, r.id, s),
+    ]);
+  } catch (error) {
+    const now = await db.prepare('SELECT status FROM receipts WHERE id=? AND school_id=?').bind(r.id, s).first();
+    if (now?.status === 'reversed') return c.json({ error: 'Receipt is already reversed' }, 409);
+    throw error;
+  }
   await audit(db, { schoolId: s, actorType: 'user', actorId: uid, action: 'receipt.reverse', entity: 'receipt', entityId: r.receipt_no, detail: { reason }, ip: ip(c) });
   return c.json({ ok: true, journalNo: jno });
 });

@@ -575,3 +575,45 @@ test('HELP ASSISTANT: uses the configured AI binding without exposing school rec
   assert.match(seenMessages[0].content, /no access to private student/);
   assert.equal((await w.a.dir.post('/api/school/support/assistant', { message: 'x'.repeat(1001) })).status, 400);
 });
+
+// Delays writes so two requests both pass their checks before either one commits.
+const overlap = (env) => { const real = env.DB.batch; env.DB.batch = async (x) => { await new Promise((r) => setTimeout(r, 100)); return real(x); }; };
+
+test('overlapping payments and reversals post only once', async () => {
+  const w = await world(), d = w.a.dir, s = await seedAcademics(d);
+  const id = (await admit(d, 'Race', s.classId)).json.id;
+  await d.post('/api/finance/charges', { studentId: id, feeItemId: s.feeItemId, termId: s.termId, amountMinor: 100000 });
+  const bal = async () => (await d.get(`/api/finance/students/${id}/ledger`)).json.balanceMinor;
+  const cash = async () => (await d.get(`/api/finance/cashbook/${s.cashbookId}`)).json.balanceMinor;
+  overlap(w.env);
+  const pay = () => d.post('/api/finance/receipts', { payerName: 'P', method: 'cash', cashbookId: s.cashbookId, allocations: [{ studentId: id, amountMinor: 100000 }] });
+  const paid = await Promise.all([pay(), pay()]);
+  assert.deepEqual(paid.map((r) => r.status).sort(), [201, 409]);
+  assert.equal(await bal(), 0);
+  assert.equal(await cash(), 100000);
+  const no = paid.find((r) => r.status === 201).json.receiptNo;
+  const rev = await Promise.all([1, 2].map(() => d.post(`/api/finance/receipts/${no}/reverse`, { reason: 'wrong entry' })));
+  assert.deepEqual(rev.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(await bal(), 100000);
+  assert.equal(await cash(), 0);
+});
+
+test('bulk charging a large class stays within the D1 free query limit', async () => {
+  const w = await world(), d = w.a.dir, s = await seedAcademics(d);
+  const add = w.env.sqlite.prepare("INSERT INTO students (school_id,admission_no,first_name,last_name,class_id) VALUES (?,?,'S','T',?)");
+  for (let i = 0; i < 90; i++) add.run(w.a.id, `BULK-${i}`, s.classId);
+  // count every statement, including each one inside a batch
+  let queries = 0;
+  const { prepare } = w.env.DB;
+  w.env.DB.prepare = (sql) => { const wrap = (st) => ({ ...st, bind: (...a) => wrap(st.bind(...a)),
+    first: () => { queries++; return st.first(); }, all: () => { queries++; return st.all(); }, run: () => { queries++; return st.run(); } }); return wrap(prepare(sql)); };
+  const { batch } = w.env.DB;
+  w.env.DB.batch = (x) => { queries += x.length; return batch(x); };
+  const body = { classId: s.classId, feeItemId: s.feeItemId, termId: s.termId, amountMinor: 5000 };
+  const first = await d.post('/api/finance/charges/bulk', body);
+  assert.deepEqual(first.json, { charged: 90, skipped: 0 });
+  assert.ok(queries < 50, `used ${queries} queries`);
+  assert.deepEqual((await d.post('/api/finance/charges/bulk', body)).json, { charged: 0, skipped: 90 });
+  assert.equal((await d.get('/api/finance/outstanding')).json.totalMinor, 450000);
+  assert.equal((await d.get('/api/finance/trial-balance')).json.balanced, true);
+});
