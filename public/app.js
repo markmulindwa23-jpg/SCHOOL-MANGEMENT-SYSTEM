@@ -379,7 +379,7 @@ function getPrefs() {
     }
   } catch (e) { /* storage unavailable */ }
   let p = {}; try { p = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {}; } catch (e) { p = {}; }
-  return { pos: pick(p.pos, ['left', 'right', 'top', 'bottom'], 'left'), align: pick(p.align, ['start', 'middle', 'end'], 'start'), pinned: p.pinned !== false, labels: p.labels !== false, mode: pick(p.mode, ['light', 'dark', 'glass', 'auto'], null), preset: PRESETS.some((x) => x.id === p.preset) ? p.preset : '' };
+  return { pos: 'left', align: 'start', pinned: true, labels: true, mode: pick(p.mode, ['light', 'dark', 'glass', 'auto'], null), preset: PRESETS.some((x) => x.id === p.preset) ? p.preset : '' };
 }
 function setPref(k, v) {
   const p = { ...getPrefs(), [k]: v };
@@ -1420,7 +1420,7 @@ async function appearancePage() {
   $('#loadingprev').addEventListener('click', () => { showSystemLoader(draft); window.setTimeout(hideSystemLoader, 2200); });
   form.addEventListener('submit', async (e) => {
     e.preventDefault(); const saveBtn = $('#apsave'), errBox = $('#aperr'); saveBtn.disabled = true;
-    try { setTheme(await api('PUT', base, draft), true); toast('Appearance saved'); render(); }
+    try { const localPrefs = JSON.parse(localStorage.getItem('sms.prefs') || '{}'); delete localPrefs.preset; delete localPrefs.mode; localStorage.setItem('sms.prefs', JSON.stringify(localPrefs)); setTheme(await api('PUT', base, draft), true); toast('Appearance saved'); render(); }
     catch (err) { errBox.textContent = err.message; }
     saveBtn.disabled = false;
   });
