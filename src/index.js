@@ -6,6 +6,8 @@ import { school } from './routes/school.js';
 import { finance } from './routes/finance.js';
 import { publicRoutes } from './routes/public.js';
 
+import { academics } from './routes/academics.js';
+
 const app = new Hono();
 app.use('/api/*', securityHeaders);
 // Reject cross-site state-changing requests (defence in depth beside SameSite cookies and CSRF tokens).
@@ -21,6 +23,7 @@ app.route('/api/public', publicRoutes);
 app.route('/api/platform', platform);
 app.route('/api/school', school);
 app.route('/api/finance', finance);
+app.route('/api/academics', academics);
 app.notFound((c) => (c.req.path.startsWith('/api/') ? c.json({ error: 'Not found' }, 404) : c.env.ASSETS ? c.env.ASSETS.fetch(c.req.raw) : c.text('Not found', 404)));
 app.onError((e, c) => { console.error(e); return c.json({ error: 'Something went wrong' }, 500); });
 

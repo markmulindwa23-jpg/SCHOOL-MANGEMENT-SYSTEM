@@ -517,4 +517,8 @@ test('UI: fee items, arrears, undo, edit and promotion screens work', async () =
   await c.until(() => c.$('#fd'), 'confirm'); c.submit('#fd');
   await c.until(() => q.prepare('SELECT c.name FROM students s JOIN classes c ON c.id=s.class_id WHERE s.id=?').get(st).name === 'P2', 'promoted');
   await c.go('#/charges'); await c.until(() => c.text().includes('Recent charges'), 'recent charges');
+  const cls = q.prepare("SELECT id FROM classes WHERE school_id=? AND name='P2'").get(sid).id;
+  await c.go('#/attendance?classId=' + cls); await c.until(() => c.$('#att'), 'attendance form'); c.submit('#att');
+  await c.until(() => q.prepare('SELECT 1 x FROM attendance WHERE student_id=?').get(st), 'attendance saved');
+  await c.go('#/marks'); await c.until(() => c.$('#sub') && c.$('#grade'), 'marks page');
 });

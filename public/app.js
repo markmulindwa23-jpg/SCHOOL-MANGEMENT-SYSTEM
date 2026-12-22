@@ -621,6 +621,7 @@ function initUi() {
 const schoolNav = () => [
   { h: 'Overview' }, { to: '/', label: 'Dashboard', i: 'grid' }, { to: '/calculator', label: 'Calculator', i: 'calculator' },
   { h: 'People' }, { to: '/students', label: 'Students', p: 'students.read', i: 'users' }, { to: '/family', label: 'My children', p: 'portal.family', i: 'heart' },
+  { h: 'Classroom' }, { to: '/attendance', label: 'Attendance', p: 'attendance.write', i: 'list' }, { to: '/marks', label: 'Marks and reports', p: 'marks.write', i: 'book' },
   { h: 'Fees' }, { to: '/receipts/new', label: 'New receipt', p: 'finance.receipt', i: 'plus' }, { to: '/receipts', label: 'Receipts', p: 'finance.read', i: 'receipt' },
   { to: '/charges', label: 'Charge fees', p: 'finance.journal', i: 'cash' }, { to: '/outstanding', label: 'Outstanding balances', p: 'finance.read', i: 'list' },
   { h: 'Books' }, { to: '/cashbook', label: 'Cashbook', p: 'finance.read', i: 'book' }, { to: '/expenses', label: 'Expenses', p: 'finance.read', i: 'out' }, { to: '/trial-balance', label: 'Trial balance', p: 'finance.read', i: 'scale' }, { to: '/statements', label: 'Financial statements', p: 'finance.read', i: 'chart' },
@@ -1082,13 +1083,14 @@ async function studentPage(id) {
   const ledgerDebits = ledger ? ledger.entries.reduce((n, e) => n + Math.max(0, Number(e.amount_minor)), 0) : 0;
   const ledgerCredits = ledger ? ledger.entries.reduce((n, e) => n + Math.max(0, -Number(e.amount_minor)), 0) : 0;
   shell(pageHead(`${s.first_name} ${s.last_name}`, `Admission number ${s.admission_no}`,
-    `<a class="btn alt" href="#/students">All students</a>${can('finance.receipt') ? `<a class="btn" href="#/receipts/new?student=${s.id}">Record payment</a>` : ''}${can('finance.journal') ? '<button class="btn alt" id="charge">Charge a fee</button><button class="btn alt" id="arrears" type="button">Add old arrears</button>' : ''}${can('students.write') ? '<button class="btn alt" id="edit-student" type="button">Edit details</button>' : ''}${ledger ? '<button class="btn alt" id="ledger-csv" type="button">Export ledger</button><button class="btn alt" id="ledger-print" type="button">Print ledger</button>' : ''}`) +
+    `<a class="btn alt" href="#/students">All students</a>${can('academics.read') ? '<button class="btn alt" id="reports" type="button">Report cards</button>' : ''}${can('finance.receipt') ? `<a class="btn" href="#/receipts/new?student=${s.id}">Record payment</a>` : ''}${can('finance.journal') ? '<button class="btn alt" id="charge">Charge a fee</button><button class="btn alt" id="arrears" type="button">Add old arrears</button>' : ''}${can('students.write') ? '<button class="btn alt" id="edit-student" type="button">Edit details</button>' : ''}${ledger ? '<button class="btn alt" id="ledger-csv" type="button">Export ledger</button><button class="btn alt" id="ledger-print" type="button">Print ledger</button>' : ''}`) +
     `<div class="panel student-profile"><div class="student-profile-head">${photoMarkup(s.photo_data, s.first_name + ' ' + s.last_name, 'profile-photo-large')}<div><h2>Details</h2><p class="muted">Student profile</p></div>${can('students.write') ? '<button class="btn alt" id="student-photo-change" type="button">Change photo</button>' : ''}</div><p>Status ${statusTag(s.status)}</p><p>Date of birth ${esc(s.date_of_birth || 'Not recorded')}</p>
       <p>Parents or guardians: ${parents.length ? parents.map((p) => `${esc(p.full_name)}${p.relationship ? ' (' + esc(p.relationship) + ')' : ''}${p.phone ? ' ' + esc(p.phone) : ''}`).join('; ') : 'None recorded'}</p></div>` +
     (ledger ? `<h2>Fee ledger · Student statement</h2><div class="ledger-summary"><div><small>Total debits / charges</small><b>${money(ledgerDebits)}</b></div><div><small>Total credits / payments</small><b>${money(ledgerCredits)}</b></div><div><small>Outstanding balance</small><b>${money(ledger.balanceMinor)}</b></div></div>` + (lrows.length ? table([{ h: 'Date' }, { h: 'Entry type' }, { h: 'Particulars / reference' }, { h: 'Debit', r: 1 }, { h: 'Credit', r: 1 }, { h: 'Running balance', r: 1 }], lrows,
       `<tfoot><tr><td colspan="5">Balance carried forward</td><td class="r">${money(ledger.balanceMinor)}</td></tr></tfoot>`) : `<div class="panel">${empty('No fee entries yet', 'Charge a fee to start this ledger.')}</div>`) : ''));
   const photoBtn = $('#student-photo-change'); if (photoBtn) photoBtn.addEventListener('click', () => photoDialog('Student photo', '/school/students/' + s.id + '/photo'));
   const b = $('#charge'); if (b) b.addEventListener('click', () => chargeDialog(s.id));
+  $('#reports')?.addEventListener('click', () => reportDialog(s.id));
   $('#arrears')?.addEventListener('click', () => arrearsDialog(s.id));
   $('#edit-student')?.addEventListener('click', () => editStudentDialog(s, classList.classes));
   document.querySelectorAll('[data-undo]').forEach((u) => u.addEventListener('click', () => undoChargeDialog({ entryId: +u.dataset.undo })));
@@ -1537,12 +1539,58 @@ async function staffPage() {
   }));
 }
 
+async function reportDialog(studentId) {
+  try {
+    const { reports } = await api('GET', '/academics/reports/' + studentId);
+    dialog('Report cards', (reports.length ? reports.map((r) => `<h3>${esc(r.term)}</h3>` + table([{ h: 'Subject' }, { h: 'Mark %', r: 1 }, { h: 'Grade' }], r.subjects.map((x) => `<tr><td>${esc(x.subject)}</td><td class="r">${x.percent}</td><td>${esc(x.grade)}</td></tr>`), `<tfoot><tr><td>Average</td><td class="r">${r.average}</td><td></td></tr></tfoot>`)).join('') : empty('No report cards yet', 'They appear here after the school publishes them.')) + '<div class="foot"><button class="btn" data-close>Close</button></div>', { wide: true });
+  } catch (e) { fail(e); }
+}
+const classChoices = (classes) => classes.map((c) => ({ value: c.id, label: c.name + (c.stream ? ' ' + c.stream : '') }));
+const pickForm = (fields) => `<form class="toolbar" id="pick">${fields}<div><button class="btn alt" type="submit">Open</button></div></form>`;
+function wirePick(path, q) {
+  for (const [k, v] of q) { const el = $('#f-' + k); if (el) el.value = v; }
+  $('#pick').addEventListener('submit', (e) => { e.preventDefault(); location.hash = `#/${path}?` + new URLSearchParams(formData(e.target)); });
+}
+async function attendancePage() {
+  const q = query(), { classes } = await api('GET', '/school/classes');
+  const classId = q.get('classId'), date = q.get('day') || new Date().toLocaleDateString('en-CA');
+  const data = classId ? await api('GET', `/academics/attendance?classId=${+classId}&day=${encodeURIComponent(date)}`) : null;
+  const choose = (s) => `<select data-st="${s.id}" aria-label="Attendance for ${esc(s.first_name)}">${['present', 'absent', 'late', 'excused'].map((v) => `<option value="${v}"${(s.status || 'present') === v ? ' selected' : ''}>${v[0].toUpperCase() + v.slice(1)}</option>`).join('')}</select>`;
+  shell(pageHead('Attendance', 'Everyone starts as present. Change those who are not, then save.') + pickForm(select('Class', 'classId', classChoices(classes)) + field('Date', 'day', `type="date" value="${esc(date)}" required`)) +
+    (data?.students.length ? `<form id="att">${table([{ h: 'Student' }, { h: 'Status' }], data.students.map((s) => `<tr><td>${esc(s.last_name)}, ${esc(s.first_name)}</td><td>${choose(s)}</td></tr>`))}<button class="btn" type="submit">Save attendance</button></form>` : data ? `<div class="panel">${empty('No active students', 'This class has nobody to mark.')}</div>` : ''));
+  wirePick('attendance', q);
+  $('#att')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try { const r = await api('PUT', '/academics/attendance', { classId: +classId, day: date, records: [...document.querySelectorAll('[data-st]')].map((x) => ({ studentId: +x.dataset.st, status: x.value })) }); toast(`Saved for ${r.saved} students`); }
+    catch (err) { fail(err); }
+  });
+}
+async function marksPage() {
+  const q = query();
+  const [{ classes }, { terms }, { subjects }, { bands }] = await Promise.all([api('GET', '/school/classes'), api('GET', '/school/academic/terms'), api('GET', '/academics/subjects'), api('GET', '/academics/grading')]);
+  const ready = q.get('classId') && q.get('termId') && q.get('subjectId') && q.get('exam');
+  const data = ready ? await api('GET', '/academics/marks?' + q) : null;
+  const admin = can('school.manage') ? `<div class="panel"><h2>Subjects</h2><p>${subjects.map((s) => esc(s.name)).join(', ') || 'None yet'}</p><form class="toolbar" id="sub">${field('Subject name', 'name', 'required')}<div><button class="btn" type="submit">Add subject</button></div></form></div>
+    <form class="panel" id="grade"><h2>Grading</h2><div class="field"><label for="bands">One grade per line: lowest mark, then grade. For example 80 D1</label><textarea id="bands" rows="6">${esc(bands.map((b) => `${b.min} ${b.grade}`).join('\n'))}</textarea></div><button class="btn" type="submit">Save grading</button></form>` : '';
+  shell(pageHead('Marks and reports', 'Enter marks by exam, then publish report cards.') +
+    pickForm(select('Class', 'classId', classChoices(classes)) + select('Term', 'termId', terms.map((t) => ({ value: t.id, label: `${t.year} ${t.name}` }))) + select('Subject', 'subjectId', subjects.map((s) => ({ value: s.id, label: s.name }))) + field('Exam', 'exam', 'required placeholder="End of term"')) +
+    (data ? `<form id="mk">${field('Marked out of', 'maxScore', `type="number" min="1" value="${data.maxScore}" required`)}${table([{ h: 'Student' }, { h: 'Mark' }], data.students.map((s) => `<tr><td>${esc(s.last_name)}, ${esc(s.first_name)}</td><td><input type="number" min="0" step="any" data-mk="${s.id}" value="${s.score}" aria-label="Mark for ${esc(s.first_name)}"></td></tr>`))}<button class="btn" type="submit">Save marks</button></form>` : '') +
+    (can('reports.publish') && q.get('classId') ? '<div class="panel"><p>Publish this class and term so parents can see results. Publish again after corrections.</p><button class="btn" type="button" id="pub">Publish report cards</button></div>' : '') + admin);
+  wirePick('marks', q);
+  const on = (id, ev, fn) => $(id)?.addEventListener(ev, async (e) => { e.preventDefault(); try { await fn(e); } catch (err) { fail(err); } });
+  on('#mk', 'submit', async (e) => { const r = await api('PUT', '/academics/marks', { ...Object.fromEntries(q), maxScore: +formData(e.target).maxScore, scores: [...document.querySelectorAll('[data-mk]')].filter((x) => x.value !== '').map((x) => ({ studentId: +x.dataset.mk, score: +x.value })) }); toast(`Saved ${r.saved} marks`); });
+  on('#pub', 'click', async () => { const r = await api('POST', '/academics/reports/publish', { classId: +q.get('classId'), termId: +q.get('termId') }); toast(`Published ${r.published} report cards`); });
+  on('#sub', 'submit', async (e) => { await api('POST', '/academics/subjects', formData(e.target)); render(); });
+  on('#grade', 'submit', async () => { await api('PUT', '/academics/grading', { bands: $('#bands').value.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [min, ...g] = l.split(/\s+/); return { min: +min, grade: g.join(' ') }; }) }); toast('Grading saved'); });
+}
+
 async function familyPage() {
   const { children } = await api('GET', '/school/family/children');
   shell(pageHead('My children', 'Fee balances for the children linked to your account.') +
     (children.length ? table([{ h: 'Admission no.' }, { h: 'Name' }, { h: 'Class' }, { h: 'Balance owed', r: 1 }, { h: '' }],
-      children.map((c) => `<tr><td>${esc(c.admission_no)}</td><td>${esc(c.first_name)} ${esc(c.last_name)}</td><td>${esc(c.class_name || '')}</td><td class="r">${money(c.balance_minor)}</td><td><button class="btn alt" data-l="${c.id}" data-n="${esc(c.first_name)}">View ledger</button></td></tr>`))
+      children.map((c) => `<tr><td>${esc(c.admission_no)}</td><td>${esc(c.first_name)} ${esc(c.last_name)}</td><td>${esc(c.class_name || '')}</td><td class="r">${money(c.balance_minor)}</td><td><button class="btn alt" data-l="${c.id}" data-n="${esc(c.first_name)}">View ledger</button> <button class="btn alt" data-rep="${c.id}">Report cards</button></td></tr>`))
       : `<div class="panel">${empty('No children linked', 'Ask the school office to link your account to your children.')}</div>`));
+  document.querySelectorAll('[data-rep]').forEach((b) => b.addEventListener('click', () => reportDialog(b.dataset.rep)));
   document.querySelectorAll('[data-l]').forEach((b) => b.addEventListener('click', async () => {
     try {
       const l = await api('GET', `/school/family/children/${b.dataset.l}/ledger`);
@@ -1741,8 +1789,8 @@ function calcInput(action) {
   show();
 }
 const schoolRoutes = { '/': dashboard, '/students': studentsPage, '/receipts': receiptsPage, '/receipts/new': newReceiptPage, '/charges': chargesPage, '/outstanding': outstandingPage,
-  '/cashbook': cashbookPage, '/trial-balance': trialBalancePage, '/setup': setupPage, '/staff': staffPage, '/family': familyPage, '/appearance': appearancePage, '/expenses': expensesPage, '/statements': statementsPage, '/calculator': calculatorPage };
-const needFor = { '/students': 'students.read', '/receipts': 'finance.read', '/receipts/new': 'finance.receipt', '/charges': 'finance.journal', '/outstanding': 'finance.read', '/cashbook': 'finance.read',
+  '/cashbook': cashbookPage, '/trial-balance': trialBalancePage, '/setup': setupPage, '/staff': staffPage, '/family': familyPage, '/appearance': appearancePage, '/expenses': expensesPage, '/statements': statementsPage, '/calculator': calculatorPage, '/attendance': attendancePage, '/marks': marksPage };
+const needFor = { '/attendance': 'attendance.write', '/marks': 'marks.write', '/students': 'students.read', '/receipts': 'finance.read', '/receipts/new': 'finance.receipt', '/charges': 'finance.journal', '/outstanding': 'finance.read', '/cashbook': 'finance.read',
   '/trial-balance': 'finance.read', '/expenses': 'finance.read', '/statements': 'finance.read', '/setup': 'school.manage', '/appearance': 'school.manage', '/staff': 'users.manage', '/family': 'portal.family' };
 const platformRoutes = { '/': platformOverview, '/calculator': calculatorPage, '/schools': schoolsPage, '/plans': plansPage, '/activity': activityPage, '/appearance': appearancePage };
 

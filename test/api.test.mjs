@@ -669,3 +669,22 @@ test('a payment reopens a school closed by expiry but not one suspended by the o
   await w.owner.post(`/api/platform/schools/${w.a.id}/payments`, { amountMinor: 1000, method: 'cash' });
   assert.equal(status(), 'suspended');
 });
+
+test('attendance, marks and report cards stay inside one school', async () => {
+  const w = await world(), d = w.a.dir, s = await seedAcademics(d);
+  const id = (await admit(d, 'Dan', s.classId)).json.id;
+  const att = { classId: s.classId, day: '2026-03-02', records: [{ studentId: id, status: 'late' }] };
+  assert.equal((await d.put('/api/academics/attendance', att)).json.saved, 1);
+  assert.equal((await d.get(`/api/academics/attendance?classId=${s.classId}&day=2026-03-02`)).json.students[0].status, 'late');
+  assert.equal((await w.b.dir.put('/api/academics/attendance', att)).status, 400);
+  await d.post('/api/academics/subjects', { name: 'Maths' });
+  const subjectId = (await d.get('/api/academics/subjects')).json.subjects[0].id;
+  await d.put('/api/academics/grading', { bands: [{ min: 80, grade: 'D1' }, { min: 0, grade: 'F9' }] });
+  const m = { classId: s.classId, termId: s.termId, subjectId, exam: 'Mid term', maxScore: 50, scores: [{ studentId: id, score: 45 }] };
+  assert.equal((await d.put('/api/academics/marks', { ...m, scores: [{ studentId: id, score: 51 }] })).status, 400);
+  assert.equal((await d.put('/api/academics/marks', m)).json.saved, 1);
+  assert.equal((await d.get(`/api/academics/reports/${id}`)).json.reports.length, 0);
+  assert.equal((await d.post('/api/academics/reports/publish', { classId: s.classId, termId: s.termId })).json.published, 1);
+  assert.deepEqual((await d.get(`/api/academics/reports/${id}`)).json.reports[0].subjects, [{ subject: 'Maths', percent: 90, grade: 'D1' }]);
+  assert.equal((await w.b.dir.get(`/api/academics/reports/${id}`)).status, 404);
+});
