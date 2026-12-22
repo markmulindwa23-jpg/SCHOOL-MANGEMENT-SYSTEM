@@ -3055,3 +3055,98 @@ body.api-loading .route-progress {
 @media(max-width:460px) {
   .shell.reference-shell .facts { grid-template-columns:minmax(0,1fr); }
 }
+
+
+/* Hybrid premium workspace: variable-driven navy/emerald surfaces and a permanently expanded rail. */
+@media (min-width:861px) {
+  .shell.reference-shell {
+    grid-template-columns:260px minmax(0,1fr) !important;
+    column-gap:26px !important;
+    padding:18px 26px !important;
+  }
+  .shell.reference-shell > .reference-side {
+    width:260px !important;
+    min-height:calc(100vh - 36px);
+    padding:10px 0 14px;
+    border:1px solid color-mix(in srgb,var(--on-side) 12%,transparent) !important;
+    border-radius:22px !important;
+    background:linear-gradient(160deg,var(--side),color-mix(in srgb,var(--side) 82%,#07111f)) !important;
+    box-shadow:0 18px 42px rgba(12,27,44,.16) !important;
+    color:var(--on-side) !important;
+  }
+  .shell.reference-shell .reference-side nav { padding:14px 13px 18px; gap:6px; }
+  .shell.reference-shell .reference-side nav a,
+  .shell.reference-shell .reference-side nav .grp > .gh {
+    min-height:44px;
+    border-radius:12px;
+    color:var(--on-side) !important;
+    justify-content:flex-start !important;
+    gap:13px !important;
+  }
+  .shell.reference-shell .reference-side nav a .lbl,
+  .shell.reference-shell .reference-side nav .grp > .gh .lbl,
+  .shell.reference-shell .reference-side nav .grp .gi a .lbl {
+    display:inline !important;
+    visibility:visible !important;
+    opacity:1 !important;
+  }
+  .shell.reference-shell .reference-side nav a[aria-current="page"] {
+    background:var(--nav-active) !important;
+    color:var(--on-nav-active) !important;
+    box-shadow:inset 3px 0 0 var(--accent),0 3px 10px rgba(0,0,0,.08) !important;
+  }
+  .shell.reference-shell .reference-side nav a[aria-current="page"] .ic { color:var(--on-nav-active) !important; }
+  .shell.reference-shell .reference-side .reference-menu-caption,
+  .shell.reference-shell .reference-side .reference-side-foot { color:var(--side-label) !important; }
+  .shell.reference-shell .reference-side .reference-side-foot {
+    border-top:1px solid color-mix(in srgb,var(--on-side) 18%,transparent);
+    margin:14px 13px 0;
+    padding:14px 4px 4px;
+  }
+  .shell.reference-shell .side-grip { display:none !important; }
+  .shell.reference-shell[data-labels="0"] .reference-side .lbl { display:inline !important; }
+}
+.shell.reference-shell {
+  background:var(--ground);
+  color:var(--ink);
+}
+.shell.reference-shell > main { min-width:0; }
+.shell.reference-shell .reference-topbar {
+  border:1px solid var(--line) !important;
+  background:var(--panel) !important;
+  border-radius:19px !important;
+  box-shadow:0 8px 28px rgba(20,35,50,.055) !important;
+}
+.shell.reference-shell .facts div,
+.shell.reference-shell .panel,
+.shell.reference-shell .graph-card {
+  border:1px solid var(--line) !important;
+  background:var(--panel) !important;
+  box-shadow:0 5px 20px rgba(20,35,50,.045) !important;
+}
+.shell.reference-shell .facts div::before { background:var(--accent) !important; }
+.shell.reference-shell .facts dd,
+.shell.reference-shell .head h1 { color:var(--ink) !important; }
+.shell.reference-shell .btn:not(.alt):not(.danger) {
+  background:var(--action) !important;
+  border-color:var(--action) !important;
+  color:var(--on-action) !important;
+}
+.shell.reference-shell .btn:not(.alt):not(.danger):hover { background:var(--action-hover) !important; }
+.shell.reference-shell .tag { border-color:var(--ok-line); }
+:root[data-surface="glass"] .shell.reference-shell .reference-topbar,
+:root[data-surface="glass"] .shell.reference-shell .panel,
+:root[data-surface="glass"] .shell.reference-shell .facts div,
+:root[data-surface="glass"] .shell.reference-shell .graph-card {
+  background:color-mix(in srgb,var(--panel) 82%,transparent) !important;
+  backdrop-filter:blur(16px) saturate(1.2);
+  -webkit-backdrop-filter:blur(16px) saturate(1.2);
+  border-color:color-mix(in srgb,var(--line) 72%,transparent) !important;
+}
+@media(max-width:860px) {
+  .shell.reference-shell .reference-side { background:var(--side) !important; color:var(--on-side) !important; }
+  .shell.reference-shell .reference-side nav a[aria-current="page"] {
+    background:var(--nav-active) !important;
+    color:var(--on-nav-active) !important;
+  }
+}
