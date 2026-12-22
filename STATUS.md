@@ -10,7 +10,9 @@ Last updated: 2026-12-13 (all 32 tests run and passing; privacy and terms pages 
 - A payment reopens a school closed by expiry, not one suspended by the owner.
 - Deploy order: back up, run `npm run db:migrate:remote`, then push. CI does not apply migrations.
 - Attendance, marks, school-defined grading, published report cards (staff and parent views).
-- Not yet checked in a real browser. Teachers can currently enter marks and attendance for any class.
+- Not yet checked in a real browser. Teachers are limited to assigned classes (set on the Timetable page).
+- Timetable, printable report cards with positions.
+- Turnstile: set TURNSTILE_SITE_KEY (var) and TURNSTILE_SECRET (secret) to switch it on. This replaces the older Turnstile note below.
 
 ## Acadex help desk and release readiness (2026-12-13)
 - Added a school-scoped support request workflow: staff can submit issues, track status and read the Director's response; users cannot see another school's requests.

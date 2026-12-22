@@ -8,10 +8,15 @@ const sid = (c) => c.get('auth').schoolId;
 const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !Number.isNaN(Date.parse(v));
 const owns = (db, table, s, id) => db.prepare(`SELECT 1 FROM ${table} WHERE id=? AND school_id=?`).bind(Number(id), s).first();
 const roster = async (db, s, classId) => (await db.prepare("SELECT id,first_name,last_name FROM students WHERE school_id=? AND class_id=? AND status='active' ORDER BY last_name,first_name").bind(s, Number(classId)).all()).results;
+// Teachers may only work on classes assigned to them. Other roles with the permission are not limited.
+const mayTeach = async (c, classId) => c.get('auth').role !== 'teacher'
+  || !!(await c.env.DB.prepare('SELECT 1 FROM teacher_classes WHERE school_id=? AND user_id=? AND class_id=?').bind(sid(c), c.get('auth').id, Number(classId)).first());
+const NOT_YOURS = { error: 'This class is not assigned to you. Ask the Director.' };
 const log = (c, action, detail) => audit(c.env.DB, { schoolId: sid(c), actorType: 'user', actorId: c.get('auth').id, action, detail, ip: ip(c) });
 
 academics.get('/attendance', need('attendance.write'), async (c) => {
   const { classId, day } = c.req.query(), db = c.env.DB, s = sid(c);
+  if (!(await mayTeach(c, classId))) return c.json(NOT_YOURS, 403);
   if (!isDay(day) || !(await owns(db, 'classes', s, classId))) return c.json({ error: 'Choose a class and a date' }, 400);
   const { results } = await db.prepare('SELECT student_id,status FROM attendance WHERE school_id=? AND class_id=? AND day=?').bind(s, Number(classId), day).all();
   const saved = new Map(results.map((r) => [r.student_id, r.status]));
@@ -19,6 +24,7 @@ academics.get('/attendance', need('attendance.write'), async (c) => {
 });
 academics.put('/attendance', need('attendance.write'), async (c) => {
   const b = await c.req.json().catch(() => ({})), db = c.env.DB, s = sid(c);
+  if (!(await mayTeach(c, b.classId))) return c.json(NOT_YOURS, 403);
   if (!isDay(b.day) || !(await owns(db, 'classes', s, b.classId))) return c.json({ error: 'Choose a class and a date' }, 400);
   const ids = new Set((await roster(db, s, b.classId)).map((x) => x.id));
   const rows = (Array.isArray(b.records) ? b.records : []).filter((r) => ids.has(r.studentId) && ['present', 'absent', 'late', 'excused'].includes(r.status));
@@ -65,12 +71,14 @@ async function assessment(db, s, q) {
 }
 academics.get('/marks', need('marks.write'), async (c) => {
   const q = c.req.query(), db = c.env.DB, s = sid(c), a = await assessment(db, s, q);
+  if (!(await mayTeach(c, q.classId))) return c.json(NOT_YOURS, 403);
   const { results } = a ? await db.prepare('SELECT student_id,score FROM marks WHERE school_id=? AND assessment_id=?').bind(s, a.id).all() : { results: [] };
   const saved = new Map(results.map((r) => [r.student_id, r.score]));
   return c.json({ maxScore: a?.max_score || 100, students: (await roster(db, s, q.classId)).map((x) => ({ ...x, score: saved.get(x.id) ?? '' })) });
 });
 academics.put('/marks', need('marks.write'), async (c) => {
   const b = await c.req.json().catch(() => ({})), db = c.env.DB, s = sid(c), exam = String(b.exam || '').trim().slice(0, 40);
+  if (!(await mayTeach(c, b.classId))) return c.json(NOT_YOURS, 403);
   if (!exam || !(await owns(db, 'classes', s, b.classId)) || !(await owns(db, 'academic_terms', s, b.termId)) || !(await owns(db, 'subjects', s, b.subjectId))) return c.json({ error: 'Choose a class, term, subject and exam name' }, 400);
   const max = Number(b.maxScore);
   if (!(max > 0 && max <= 1000)) return c.json({ error: 'Enter what the exam is marked out of' }, 400);
@@ -104,6 +112,8 @@ academics.post('/reports/publish', need('reports.publish'), async (c) => {
   const by = {};
   for (const r of results) (by[r.student_id] ||= []).push({ subject: r.subject, percent: r.percent, grade: bands.find((g) => r.percent >= g.min_score)?.grade || '' });
   const rows = Object.entries(by).map(([id, subjects]) => ({ id: Number(id), summary: JSON.stringify({ term: `${term.year} ${term.name}`, subjects, average: Math.round(subjects.reduce((t, x) => t + x.percent, 0) / subjects.length * 10) / 10 }) }));
+  const averages = rows.map((r) => JSON.parse(r.summary).average);
+  for (const r of rows) { const x = JSON.parse(r.summary); r.summary = JSON.stringify({ ...x, position: 1 + averages.filter((v) => v > x.average).length, outOf: rows.length }); }
   await db.prepare(`INSERT INTO report_cards (school_id,student_id,term_id,summary_json,published)
     SELECT ?,json_extract(value,'$.id'),?,json_extract(value,'$.summary'),1 FROM json_each(?) WHERE true
     ON CONFLICT(school_id,student_id,term_id) DO UPDATE SET summary_json=excluded.summary_json,published=1`).bind(s, Number(b.termId), JSON.stringify(rows)).run();
@@ -119,4 +129,32 @@ academics.get('/reports/:studentId', async (c) => {
   if (!allowed) return c.json({ error: 'Student not found' }, 404);
   const { results } = await db.prepare('SELECT summary_json FROM report_cards WHERE school_id=? AND student_id=? AND published=1 ORDER BY term_id DESC').bind(s, id).all();
   return c.json({ reports: results.map((r) => JSON.parse(r.summary_json)) });
+});
+
+academics.get('/teacher-classes', need('users.manage'), async (c) => c.json({ assigned: (await c.env.DB.prepare('SELECT user_id,class_id FROM teacher_classes WHERE school_id=?').bind(sid(c)).all()).results }));
+academics.put('/teacher-classes/:userId', need('users.manage'), async (c) => {
+  const db = c.env.DB, s = sid(c), uid = Number(c.req.param('userId')), b = await c.req.json().catch(() => ({}));
+  if (!(await db.prepare("SELECT 1 FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND u.school_id=? AND r.code='teacher'").bind(uid, s).first())) return c.json({ error: 'Teacher not found' }, 404);
+  const ids = (Array.isArray(b.classIds) ? b.classIds : []).map(Number);
+  await db.batch([
+    db.prepare('DELETE FROM teacher_classes WHERE school_id=? AND user_id=?').bind(s, uid),
+    db.prepare('INSERT INTO teacher_classes (school_id,user_id,class_id) SELECT ?,?,id FROM classes WHERE school_id=? AND id IN (SELECT value FROM json_each(?))').bind(s, uid, s, JSON.stringify(ids)),
+  ]);
+  await log(c, 'teacher.classes', { userId: uid, classIds: ids });
+  return c.json({ ok: true });
+});
+
+academics.get('/timetable', need('academics.read'), async (c) =>
+  c.json({ slots: (await c.env.DB.prepare('SELECT id,weekday,starts,subject,teacher FROM timetable_slots WHERE school_id=? AND class_id=? ORDER BY weekday,starts').bind(sid(c), Number(c.req.query('classId'))).all()).results }));
+academics.post('/timetable', need('school.manage'), async (c) => {
+  const b = await c.req.json().catch(() => ({})), db = c.env.DB, s = sid(c);
+  const day = Number(b.weekday), subject = String(b.subject || '').trim().slice(0, 60);
+  if (!(await owns(db, 'classes', s, b.classId)) || !(day >= 1 && day <= 6) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(b.starts) || !subject) return c.json({ error: 'Choose a class, day, time and subject' }, 400);
+  try { await db.prepare('INSERT INTO timetable_slots (school_id,class_id,weekday,starts,subject,teacher) VALUES (?,?,?,?,?,?)').bind(s, Number(b.classId), day, b.starts, subject, String(b.teacher || '').trim().slice(0, 60)).run(); }
+  catch { return c.json({ error: 'There is already a lesson at that time' }, 409); }
+  return c.json({ ok: true }, 201);
+});
+academics.delete('/timetable/:id', need('school.manage'), async (c) => {
+  await c.env.DB.prepare('DELETE FROM timetable_slots WHERE id=? AND school_id=?').bind(Number(c.req.param('id')), sid(c)).run();
+  return c.json({ ok: true });
 });

@@ -141,6 +141,7 @@ function setApiBusy(delta) {
   if (app) app.setAttribute('aria-busy', pendingApiRequests > 0 ? 'true' : 'false');
 }
 async function api(method, path, body) {
+  if (['/auth/login', '/public/register-school'].includes(path) && window.turnstile) body = { ...body, turnstileToken: window.turnstile.getResponse() };
   // Reuse very recent GET results for instant repeat navigation. Any successful
   // write invalidates this user's response cache so the next view is current.
   // Authentication identity must always be verified by the server. Never
@@ -621,7 +622,7 @@ function initUi() {
 const schoolNav = () => [
   { h: 'Overview' }, { to: '/', label: 'Dashboard', i: 'grid' }, { to: '/calculator', label: 'Calculator', i: 'calculator' },
   { h: 'People' }, { to: '/students', label: 'Students', p: 'students.read', i: 'users' }, { to: '/family', label: 'My children', p: 'portal.family', i: 'heart' },
-  { h: 'Classroom' }, { to: '/attendance', label: 'Attendance', p: 'attendance.write', i: 'list' }, { to: '/marks', label: 'Marks and reports', p: 'marks.write', i: 'book' },
+  { h: 'Classroom' }, { to: '/attendance', label: 'Attendance', p: 'attendance.write', i: 'list' }, { to: '/marks', label: 'Marks and reports', p: 'marks.write', i: 'book' }, { to: '/timetable', label: 'Timetable', p: 'academics.read', i: 'list' },
   { h: 'Fees' }, { to: '/receipts/new', label: 'New receipt', p: 'finance.receipt', i: 'plus' }, { to: '/receipts', label: 'Receipts', p: 'finance.read', i: 'receipt' },
   { to: '/charges', label: 'Charge fees', p: 'finance.journal', i: 'cash' }, { to: '/outstanding', label: 'Outstanding balances', p: 'finance.read', i: 'list' },
   { h: 'Books' }, { to: '/cashbook', label: 'Cashbook', p: 'finance.read', i: 'book' }, { to: '/expenses', label: 'Expenses', p: 'finance.read', i: 'out' }, { to: '/trial-balance', label: 'Trial balance', p: 'finance.read', i: 'scale' }, { to: '/statements', label: 'Financial statements', p: 'finance.read', i: 'chart' },
@@ -743,6 +744,7 @@ function splitPage(formHtml, linksHtml) {
 }
 function loginPage() {
   splitPage(loginFormHtml(), loginLinksHtml(state.shown || cleanTheme(DEFAULT_THEME), '<a href="#/forgot">Forgotten password?</a><a href="#/register">Register your school</a><a href="#/platform-login">Platform owner</a>'));
+  botCheck('#login');
   const user = $('#f-username');
   try {
     const code = $('#f-schoolCode');
@@ -889,6 +891,7 @@ async function registerPage() {
       $('#copy-school-link')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText(r.schoolUrl); toast('School link copied'); } catch (e) { toast('Copy is unavailable. Select the link instead.', true); } });
     } catch (err) { $('#err').textContent = err.message; }
   });
+  botCheck('#reg');
 }
 async function verifyPage(code) {
   let body;
@@ -1542,8 +1545,40 @@ async function staffPage() {
 async function reportDialog(studentId) {
   try {
     const { reports } = await api('GET', '/academics/reports/' + studentId);
-    dialog('Report cards', (reports.length ? reports.map((r) => `<h3>${esc(r.term)}</h3>` + table([{ h: 'Subject' }, { h: 'Mark %', r: 1 }, { h: 'Grade' }], r.subjects.map((x) => `<tr><td>${esc(x.subject)}</td><td class="r">${x.percent}</td><td>${esc(x.grade)}</td></tr>`), `<tfoot><tr><td>Average</td><td class="r">${r.average}</td><td></td></tr></tfoot>`)).join('') : empty('No report cards yet', 'They appear here after the school publishes them.')) + '<div class="foot"><button class="btn" data-close>Close</button></div>', { wide: true });
+    dialog('Report cards', (reports.length ? reports.map((r) => `<h3>${esc(r.term)}</h3>${r.position ? `<p>Position ${r.position} of ${r.outOf}</p>` : ''}` + table([{ h: 'Subject' }, { h: 'Mark %', r: 1 }, { h: 'Grade' }], r.subjects.map((x) => `<tr><td>${esc(x.subject)}</td><td class="r">${x.percent}</td><td>${esc(x.grade)}</td></tr>`), `<tfoot><tr><td>Average</td><td class="r">${r.average}</td><td></td></tr></tfoot>`)).join('') : empty('No report cards yet', 'They appear here after the school publishes them.')) + '<div class="foot"><button class="btn alt" type="button" id="rp">Print</button><button class="btn" data-close>Close</button></div>', { wide: true, onMount: (el) => $('#rp', el).addEventListener('click', () => {
+      const copy = el.cloneNode(true); copy.querySelectorAll('button').forEach((x) => x.remove());
+      $('#print-root').innerHTML = `<div class="receipt-doc"><h2>${esc(state.school?.name || '')}</h2>${copy.innerHTML}</div>`; window.print();
+    }) });
   } catch (e) { fail(e); }
+}
+async function timetablePage() {
+  const q = query(), { classes } = await api('GET', '/school/classes'), classId = q.get('classId') || classes[0]?.id;
+  const { slots } = classId ? await api('GET', '/academics/timetable?classId=' + classId) : { slots: [] };
+  const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], edit = can('school.manage');
+  let assign = '';
+  if (can('users.manage')) {
+    const [{ users }, { assigned }] = await Promise.all([api('GET', '/school/users'), api('GET', '/academics/teacher-classes')]);
+    assign = '<h2>Teacher classes</h2><p>Teachers can only mark attendance and enter marks for ticked classes.</p>' + users.filter((u) => u.role === 'teacher').map((u) => `<form class="panel" data-teacher="${u.id}"><b>${esc(u.full_name)}</b><p>${classChoices(classes).map((c) => `<label><input type="checkbox" value="${c.value}"${assigned.some((x) => x.user_id === u.id && x.class_id === c.value) ? ' checked' : ''}> ${esc(c.label)}</label> `).join('')}</p><button class="btn alt" type="submit">Save classes</button></form>`).join('');
+  }
+  shell(pageHead('Timetable', 'Weekly lessons for each class.') + pickForm(select('Class', 'classId', classChoices(classes))) +
+    (slots.length ? table([{ h: 'Day' }, { h: 'Time' }, { h: 'Subject' }, { h: 'Teacher' }, { h: '' }], slots.map((x) => `<tr><td>${days[x.weekday - 1]}</td><td>${esc(x.starts)}</td><td>${esc(x.subject)}</td><td>${esc(x.teacher || '')}</td><td>${edit ? `<button type="button" class="btn alt" data-del="${x.id}">Remove</button>` : ''}</td></tr>`)) : `<div class="panel">${empty('No lessons yet', 'Lessons you add will be listed here.')}</div>`) +
+    (edit && classId ? `<form class="toolbar" id="slot">${select('Day', 'weekday', days.map((d, i) => ({ value: i + 1, label: d })))}${field('Time', 'starts', 'type="time" required')}${field('Subject', 'subject', 'required')}${field('Teacher', 'teacher')}<div><button class="btn" type="submit">Add lesson</button></div></form>` : '') + assign);
+  wirePick('timetable', new URLSearchParams(classId ? { classId } : {}));
+  const run = async (fn) => { try { await fn(); render(); } catch (err) { fail(err); } };
+  $('#slot')?.addEventListener('submit', (e) => { e.preventDefault(); run(() => api('POST', '/academics/timetable', { ...formData(e.target), classId: +classId })); });
+  document.querySelectorAll('[data-del]').forEach((x) => x.addEventListener('click', () => run(() => api('DELETE', '/academics/timetable/' + x.dataset.del))));
+  document.querySelectorAll('[data-teacher]').forEach((f) => f.addEventListener('submit', (e) => { e.preventDefault(); run(async () => { await api('PUT', '/academics/teacher-classes/' + f.dataset.teacher, { classIds: [...f.querySelectorAll(':checked')].map((i) => +i.value) }); toast('Classes saved'); }); }));
+}
+// Bot check: shown only when both Turnstile keys are configured on the server.
+async function botCheck(formSel) {
+  try {
+    const { turnstileSiteKey: key } = await api('GET', '/public/config');
+    const form = $(formSel); if (!key || !form) return;
+    const box = document.createElement('div'); form.querySelector('[type=submit]').before(box);
+    const draw = () => { const id = window.turnstile.render(box, { sitekey: key }); form.addEventListener('submit', () => setTimeout(() => window.turnstile.reset(id), 4000)); };
+    if (window.turnstile) return draw();
+    const s = document.createElement('script'); s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; s.onload = draw; document.head.append(s);
+  } catch (e) { /* sign-in still shows; the server reports a failed check */ }
 }
 const classChoices = (classes) => classes.map((c) => ({ value: c.id, label: c.name + (c.stream ? ' ' + c.stream : '') }));
 const pickForm = (fields) => `<form class="toolbar" id="pick">${fields}<div><button class="btn alt" type="submit">Open</button></div></form>`;
@@ -1789,8 +1824,8 @@ function calcInput(action) {
   show();
 }
 const schoolRoutes = { '/': dashboard, '/students': studentsPage, '/receipts': receiptsPage, '/receipts/new': newReceiptPage, '/charges': chargesPage, '/outstanding': outstandingPage,
-  '/cashbook': cashbookPage, '/trial-balance': trialBalancePage, '/setup': setupPage, '/staff': staffPage, '/family': familyPage, '/appearance': appearancePage, '/expenses': expensesPage, '/statements': statementsPage, '/calculator': calculatorPage, '/attendance': attendancePage, '/marks': marksPage };
-const needFor = { '/attendance': 'attendance.write', '/marks': 'marks.write', '/students': 'students.read', '/receipts': 'finance.read', '/receipts/new': 'finance.receipt', '/charges': 'finance.journal', '/outstanding': 'finance.read', '/cashbook': 'finance.read',
+  '/cashbook': cashbookPage, '/trial-balance': trialBalancePage, '/setup': setupPage, '/staff': staffPage, '/family': familyPage, '/appearance': appearancePage, '/expenses': expensesPage, '/statements': statementsPage, '/calculator': calculatorPage, '/attendance': attendancePage, '/marks': marksPage, '/timetable': timetablePage };
+const needFor = { '/attendance': 'attendance.write', '/marks': 'marks.write', '/timetable': 'academics.read', '/students': 'students.read', '/receipts': 'finance.read', '/receipts/new': 'finance.receipt', '/charges': 'finance.journal', '/outstanding': 'finance.read', '/cashbook': 'finance.read',
   '/trial-balance': 'finance.read', '/expenses': 'finance.read', '/statements': 'finance.read', '/setup': 'school.manage', '/appearance': 'school.manage', '/staff': 'users.manage', '/family': 'portal.family' };
 const platformRoutes = { '/': platformOverview, '/calculator': calculatorPage, '/schools': schoolsPage, '/plans': plansPage, '/activity': activityPage, '/appearance': appearancePage };
 

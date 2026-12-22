@@ -8,7 +8,7 @@ const MAX_FAILS = 5, LOCK_MIN = 15, SESSION_HOURS = 12;
 const plusMin = (m) => new Date(Date.now() + m * 60000).toISOString().replace('T', ' ').slice(0, 19);
 
 async function verifyTurnstile(c, token) {
-  if (!c.env.TURNSTILE_SECRET) return true; // not configured (local dev); production sets the secret
+  if (!c.env.TURNSTILE_SECRET || !c.env.TURNSTILE_SITE_KEY) return true; // not configured (local dev); production sets the secret
   const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ secret: c.env.TURNSTILE_SECRET, response: token || '' }),

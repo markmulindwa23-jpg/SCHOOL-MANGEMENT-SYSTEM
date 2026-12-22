@@ -6,6 +6,8 @@ import { platformTheme } from '../lib/theme.js';
 
 export const publicRoutes = new Hono();
 
+publicRoutes.get('/config', (c) => c.json({ turnstileSiteKey: c.env.TURNSTILE_SECRET && c.env.TURNSTILE_SITE_KEY ? c.env.TURNSTILE_SITE_KEY : null }));
+
 publicRoutes.get('/plans', async (c) =>
   c.json({ plans: (await c.env.DB.prepare('SELECT code,name,billing_period,price_minor,currency,max_students,max_staff,features_json FROM subscription_plans WHERE is_active=1 ORDER BY id').all()).results }));
 
@@ -19,7 +21,7 @@ publicRoutes.get('/receipts/verify/:code', async (c) => {
 
 publicRoutes.post('/register-school', async (c) => {
   const b = await c.req.json().catch(() => ({}));
-  if (c.env.TURNSTILE_SECRET) {
+  if (c.env.TURNSTILE_SECRET && c.env.TURNSTILE_SITE_KEY) {
     const t = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ secret: c.env.TURNSTILE_SECRET, response: b.turnstileToken || '' }) });
     if (!(await t.json()).success) return c.json({ error: 'Verification failed' }, 400);

@@ -688,3 +688,17 @@ test('attendance, marks and report cards stay inside one school', async () => {
   assert.deepEqual((await d.get(`/api/academics/reports/${id}`)).json.reports[0].subjects, [{ subject: 'Maths', percent: 90, grade: 'D1' }]);
   assert.equal((await w.b.dir.get(`/api/academics/reports/${id}`)).status, 404);
 });
+
+test('teachers are limited to assigned classes; timetable stays inside the school', async () => {
+  const w = await world(), d = w.a.dir, s = await seedAcademics(d);
+  const uid = (await d.post('/api/school/users', { role: 'teacher', username: 'tina', fullName: 'Tina', password: PW })).json.id;
+  const t = client(w.env); await t.login(w.a.code, 'tina');
+  const url = `/api/academics/attendance?classId=${s.classId}&day=2026-03-02`;
+  assert.equal((await t.get(url)).status, 403);
+  assert.equal((await d.put(`/api/academics/teacher-classes/${uid}`, { classIds: [s.classId] })).status, 200);
+  assert.equal((await t.get(url)).status, 200);
+  const slot = { classId: s.classId, weekday: 1, starts: '08:00', subject: 'Maths' };
+  assert.equal((await d.post('/api/academics/timetable', slot)).status, 201);
+  assert.equal((await d.post('/api/academics/timetable', slot)).status, 409);
+  assert.equal((await w.b.dir.get(`/api/academics/timetable?classId=${s.classId}`)).json.slots.length, 0);
+});

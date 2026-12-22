@@ -521,4 +521,5 @@ test('UI: fee items, arrears, undo, edit and promotion screens work', async () =
   await c.go('#/attendance?classId=' + cls); await c.until(() => c.$('#att'), 'attendance form'); c.submit('#att');
   await c.until(() => q.prepare('SELECT 1 x FROM attendance WHERE student_id=?').get(st), 'attendance saved');
   await c.go('#/marks'); await c.until(() => c.$('#sub') && c.$('#grade'), 'marks page');
+  await c.go('#/timetable'); await c.until(() => c.$('#slot'), 'timetable page');
 });
