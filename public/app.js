@@ -379,7 +379,7 @@ function getPrefs() {
     }
   } catch (e) { /* storage unavailable */ }
   let p = {}; try { p = JSON.parse(localStorage.getItem('sms.prefs') || '{}') || {}; } catch (e) { p = {}; }
-  return { pos: 'left', align: 'start', pinned: true, labels: true, mode: pick(p.mode, ['light', 'dark', 'glass', 'auto'], null), preset: PRESETS.some((x) => x.id === p.preset) ? p.preset : '' };
+  return { pos: pick(p.pos, ['left', 'right'], 'left'), align: pick(p.align, ['start', 'middle', 'end'], 'start'), pinned: typeof p.pinned === 'boolean' ? p.pinned : true, labels: typeof p.labels === 'boolean' ? p.labels : true, mode: pick(p.mode, ['light', 'dark', 'glass', 'auto'], null), preset: PRESETS.some((x) => x.id === p.preset) ? p.preset : '' };
 }
 function setPref(k, v) {
   const p = { ...getPrefs(), [k]: v };
