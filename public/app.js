@@ -1039,11 +1039,13 @@ async function studentsPage() {
   shell(pageHead('Students', `${students.length} shown`, can('students.write') ? '<button class="btn" id="admit">Admit student</button>' : '') + `
     <form class="toolbar" id="filter">${field('Search', 'q', `type="search" value="${esc(q.get('q') || '')}" placeholder="Name or admission number"`)}
       ${select('Class', 'classId', [{ value: '', label: 'All classes' }, ...classes.map((c) => ({ value: c.id, label: c.name + (c.stream ? ' ' + c.stream : '') }))])}
+      ${select('Status', 'status', ['active', 'suspended', 'transferred', 'withdrawn', 'graduated'].map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) })))}
       <div><button class="btn alt" type="submit">Apply filter</button></div></form>` +
     (rows.length ? table([{ h: 'Admission no.' }, { h: 'Name' }, { h: 'Class' }, { h: 'Status' }], rows)
       : `<div class="panel">${empty('No students found', can('students.write') ? 'Admit a student, or change the filter.' : 'Change the filter to see more students.')}</div>`));
   $('#f-classId').value = q.get('classId') || '';
-  $('#filter').addEventListener('submit', (e) => { e.preventDefault(); const d = formData(e.target); const p = new URLSearchParams(); if (d.q) p.set('q', d.q); if (d.classId) p.set('classId', d.classId); location.hash = '#/students' + (p.toString() ? '?' + p : ''); });
+  $('#f-status').value = q.get('status') || 'active';
+  $('#filter').addEventListener('submit', (e) => { e.preventDefault(); const d = formData(e.target); const p = new URLSearchParams(); if (d.q) p.set('q', d.q); if (d.classId) p.set('classId', d.classId); if (d.status && d.status !== 'active') p.set('status', d.status); location.hash = '#/students' + (p.toString() ? '?' + p : ''); });
   const btn = $('#admit'); if (btn) btn.addEventListener('click', () => admitDialog(classes));
 }
 function admitDialog(classes) {
@@ -1074,21 +1076,24 @@ function photoDialog(title, endpoint) {
   dialog(title, '<form id="photo-form"><div class="field"><label for="photo-file">Choose photo</label><input id="photo-file" type="file" accept="image/jpeg,image/png,image/webp" required><small>JPG, PNG or WebP. The image is resized before it is saved.</small></div><p class="err" id="photo-error" role="alert"></p><div class="foot"><button type="button" class="btn alt" data-close>Cancel</button><button class="btn" type="submit">Save photo</button></div></form>', { onMount: (el, close) => $('#photo-form', el).addEventListener('submit', async (e) => { e.preventDefault(); const file = $('#photo-file', el).files[0]; if (!file) return; try { await uploadPhoto(file, endpoint); close(); toast('Photo saved'); render(); } catch (err) { $('#photo-error', el).textContent = err.message; } }) });
 }
 async function studentPage(id) {
-  const { student: s, parents } = await api('GET', '/school/students/' + id);
+  const [{ student: s, parents }, classList] = await Promise.all([api('GET', '/school/students/' + id), can('students.write') ? api('GET', '/school/classes') : { classes: [] }]);
   let ledger = null; if (can('finance.read')) ledger = await api('GET', '/finance/students/' + id + '/ledger');
-  const lrows = ledger ? ledger.entries.map((e) => `<tr><td>${day(e.created_at)}</td><td>${esc(e.entry_type)}</td><td>${esc(e.description || '')}</td><td class="r">${e.amount_minor > 0 ? Number(e.amount_minor).toLocaleString('en-US') : ''}</td><td class="r">${e.amount_minor < 0 ? Number(-e.amount_minor).toLocaleString('en-US') : ''}</td><td class="r">${Number(e.running_balance_minor).toLocaleString('en-US')}</td></tr>`) : [];
+  const lrows = ledger ? ledger.entries.map((e) => `<tr><td>${day(e.created_at)}</td><td>${esc(e.entry_type)}</td><td>${esc(e.description || '')}${can('finance.approve') && !e.undone && ['charge', 'opening'].includes(e.entry_type) ? ` <button type="button" class="btn alt" data-undo="${e.id}">Undo</button>` : ''}</td><td class="r">${e.amount_minor > 0 ? Number(e.amount_minor).toLocaleString('en-US') : ''}</td><td class="r">${e.amount_minor < 0 ? Number(-e.amount_minor).toLocaleString('en-US') : ''}</td><td class="r">${Number(e.running_balance_minor).toLocaleString('en-US')}</td></tr>`) : [];
   const ledgerDebits = ledger ? ledger.entries.reduce((n, e) => n + Math.max(0, Number(e.amount_minor)), 0) : 0;
   const ledgerCredits = ledger ? ledger.entries.reduce((n, e) => n + Math.max(0, -Number(e.amount_minor)), 0) : 0;
   shell(pageHead(`${s.first_name} ${s.last_name}`, `Admission number ${s.admission_no}`,
-    `<a class="btn alt" href="#/students">All students</a>${can('finance.receipt') ? `<a class="btn" href="#/receipts/new?student=${s.id}">Record payment</a>` : ''}${can('finance.journal') ? '<button class="btn alt" id="charge">Charge a fee</button>' : ''}${ledger ? '<button class="btn alt" id="ledger-csv" type="button">Export ledger</button><button class="btn alt" id="ledger-print" type="button">Print ledger</button>' : ''}`) +
+    `<a class="btn alt" href="#/students">All students</a>${can('finance.receipt') ? `<a class="btn" href="#/receipts/new?student=${s.id}">Record payment</a>` : ''}${can('finance.journal') ? '<button class="btn alt" id="charge">Charge a fee</button><button class="btn alt" id="arrears" type="button">Add old arrears</button>' : ''}${can('students.write') ? '<button class="btn alt" id="edit-student" type="button">Edit details</button>' : ''}${ledger ? '<button class="btn alt" id="ledger-csv" type="button">Export ledger</button><button class="btn alt" id="ledger-print" type="button">Print ledger</button>' : ''}`) +
     `<div class="panel student-profile"><div class="student-profile-head">${photoMarkup(s.photo_data, s.first_name + ' ' + s.last_name, 'profile-photo-large')}<div><h2>Details</h2><p class="muted">Student profile</p></div>${can('students.write') ? '<button class="btn alt" id="student-photo-change" type="button">Change photo</button>' : ''}</div><p>Status ${statusTag(s.status)}</p><p>Date of birth ${esc(s.date_of_birth || 'Not recorded')}</p>
       <p>Parents or guardians: ${parents.length ? parents.map((p) => `${esc(p.full_name)}${p.relationship ? ' (' + esc(p.relationship) + ')' : ''}${p.phone ? ' ' + esc(p.phone) : ''}`).join('; ') : 'None recorded'}</p></div>` +
     (ledger ? `<h2>Fee ledger · Student statement</h2><div class="ledger-summary"><div><small>Total debits / charges</small><b>${money(ledgerDebits)}</b></div><div><small>Total credits / payments</small><b>${money(ledgerCredits)}</b></div><div><small>Outstanding balance</small><b>${money(ledger.balanceMinor)}</b></div></div>` + (lrows.length ? table([{ h: 'Date' }, { h: 'Entry type' }, { h: 'Particulars / reference' }, { h: 'Debit', r: 1 }, { h: 'Credit', r: 1 }, { h: 'Running balance', r: 1 }], lrows,
       `<tfoot><tr><td colspan="5">Balance carried forward</td><td class="r">${money(ledger.balanceMinor)}</td></tr></tfoot>`) : `<div class="panel">${empty('No fee entries yet', 'Charge a fee to start this ledger.')}</div>`) : ''));
   const photoBtn = $('#student-photo-change'); if (photoBtn) photoBtn.addEventListener('click', () => photoDialog('Student photo', '/school/students/' + s.id + '/photo'));
   const b = $('#charge'); if (b) b.addEventListener('click', () => chargeDialog(s.id));
+  $('#arrears')?.addEventListener('click', () => arrearsDialog(s.id));
+  $('#edit-student')?.addEventListener('click', () => editStudentDialog(s, classList.classes));
+  document.querySelectorAll('[data-undo]').forEach((u) => u.addEventListener('click', () => undoChargeDialog({ entryId: +u.dataset.undo })));
   $('#ledger-csv')?.addEventListener('click', () => { const lines = [['Date','Entry type','Particulars','Debit','Credit','Running balance'], ...ledger.entries.map(e => [day(e.created_at),e.entry_type,e.description || '',e.amount_minor > 0 ? e.amount_minor : '',e.amount_minor < 0 ? -e.amount_minor : '',e.running_balance_minor])]; const csv = lines.map(row => row.map(v => '"' + String(v ?? '').replace(/"/g,'""') + '"').join(',')).join('\r\n'); const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); const a = document.createElement('a'); a.href = url; a.download = 'student-ledger-' + s.admission_no + '.csv'; a.click(); URL.revokeObjectURL(url); });
-  $('#ledger-print')?.addEventListener('click', () => { const wrap = $('.table-wrap'); $('#print-root').innerHTML = `<div class="receipt-doc"><h2>${esc(state.school?.name || '')}</h2><h3>Student fee ledger</h3><p>${esc(s.first_name)} ${esc(s.last_name)} · ${esc(s.admission_no)}</p><p>Debits: ${money(ledgerDebits)} · Credits: ${money(ledgerCredits)} · Balance: ${money(ledger.balanceMinor)}</p>${wrap?.outerHTML || ''}</div>`; window.print(); });
+  $('#ledger-print')?.addEventListener('click', () => { const wrap = $('.table-wrap'); $('#print-root').innerHTML = `<div class="receipt-doc"><h2>${esc(state.school?.name || '')}</h2><h3>Student fee ledger</h3><p>${esc(s.first_name)} ${esc(s.last_name)} · ${esc(s.admission_no)}</p><p>Debits: ${money(ledgerDebits)} · Credits: ${money(ledgerCredits)} · Balance: ${money(ledger.balanceMinor)}</p>${(wrap?.outerHTML || '').replace(/<button[^>]*>Undo<\/button>/g, '')}</div>`; window.print(); });
 }
 async function chargeDialog(studentId) {
   const [{ terms }, { feeItems }] = await Promise.all([api('GET', '/school/academic/terms'), api('GET', '/school/fee-items')]);
@@ -1101,6 +1106,32 @@ async function chargeDialog(studentId) {
       try { await api('POST', '/finance/charges', { studentId, termId: +d.termId, feeItemId: +d.feeItemId, amountMinor: +d.amount, description: d.description || undefined }); close(); toast('Fee charged'); render(); }
       catch (err) { $('#cferr', el).textContent = err.message; }
     }) });
+}
+
+function formDialog(title, body, submitLabel, send, done) {
+  dialog(title, `<form id="fd">${body}<p class="err" id="fderr" role="alert"></p><div class="foot"><button type="button" class="btn alt" data-close>Cancel</button><button class="btn" type="submit">${esc(submitLabel)}</button></div></form>`,
+    { onMount: (el, close) => $('#fd', el).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try { const r = await send(formData(e.target)); close(); toast(done(r)); render(); }
+      catch (err) { $('#fderr', el).textContent = err.message; }
+    }) });
+}
+function undoChargeDialog(target) {
+  formDialog('Undo charge', `<p>The amount comes off the balance. The original entry stays on record, and you can then charge the correct amount.</p>${field('Reason', 'reason', 'required minlength="5"', 'Shown on the ledger and in the audit log')}`,
+    'Undo charge', (d) => api('POST', '/finance/charges/reverse', { ...target, reason: d.reason }), (r) => `Charge undone for ${r.undone} student${r.undone === 1 ? '' : 's'}`);
+}
+function arrearsDialog(studentId) {
+  formDialog('Add old arrears', `<p>Money owed from before the school started using this system.</p><div class="grid">${field('Amount', 'amount', 'type="number" min="1" step="1" required')}${field('Description', 'description', '', 'Optional, for example Term 3 2026')}</div>`,
+    'Add arrears', (d) => api('POST', '/finance/opening-balances', { studentId, amountMinor: +d.amount, description: d.description || undefined }), () => 'Arrears added');
+}
+function editStudentDialog(s, classes) {
+  const opts = (list, cur) => list.map(([v, l]) => `<option value="${esc(v)}"${String(cur ?? '') === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('');
+  const pickField = (label, name, list, cur) => `<div class="field"><label for="ed-${name}">${label}</label><select id="ed-${name}" name="${name}">${opts(list, cur)}</select></div>`;
+  formDialog('Edit student', `<div class="grid">${field('First name', 'firstName', `required value="${esc(s.first_name)}"`)}${field('Last name', 'lastName', `required value="${esc(s.last_name)}"`)}
+    ${pickField('Gender', 'gender', [['', 'Not stated'], ['F', 'Female'], ['M', 'Male']], s.gender)}${field('Date of birth', 'dateOfBirth', `type="date" value="${esc(s.date_of_birth || '')}"`)}
+    ${pickField('Class', 'classId', [['', 'Not placed'], ...classes.map((c) => [c.id, c.name + (c.stream ? ' ' + c.stream : '')])], s.class_id)}
+    ${pickField('Status', 'status', [['active', 'Active'], ['suspended', 'Suspended'], ['transferred', 'Transferred'], ['withdrawn', 'Withdrawn'], ['graduated', 'Graduated']], s.status)}</div>`,
+    'Save changes', (d) => api('PATCH', '/school/students/' + s.id, d), () => 'Student updated');
 }
 
 async function receiptsPage() {
@@ -1178,17 +1209,21 @@ async function newReceiptPage() {
 
 async function chargesPage() {
   const [{ classes }, { terms }, { feeItems }] = await Promise.all([api('GET', '/school/classes'), api('GET', '/school/academic/terms'), api('GET', '/school/fee-items')]);
+  const { charges } = can('finance.read') ? await api('GET', '/finance/charges/recent') : { charges: [] };
+  const recent = charges.length ? '<h2>Recent charges</h2>' + table([{ h: 'Date' }, { h: 'Particulars' }, { h: 'Students', r: 1 }, { h: 'Total', r: 1 }, { h: '' }],
+    charges.map((x) => `<tr><td>${esc(x.entry_date)}</td><td>${esc(x.description || '')}</td><td class="r">${x.students}</td><td class="r">${money(x.total_minor)}</td><td>${!x.remaining ? 'Undone' : can('finance.approve') ? `<button type="button" class="btn alt" data-undo-journal="${esc(x.journal_no)}">Undo</button>` : ''}</td></tr>`)) : '';
   const ready = classes.length && terms.length;
   shell(pageHead('Charge fees', 'Charge a whole class for a term. Students already charged for that term are skipped.') +
     (ready ? `<form class="panel" id="bc"><div class="grid">${select('Class', 'classId', classes.map((c) => ({ value: c.id, label: c.name + (c.stream ? ' ' + c.stream : '') })))}
       ${select('Term', 'termId', terms.map((t) => ({ value: t.id, label: `${t.year} ${t.name}` })))}${select('Fee', 'feeItemId', feeItems.map((f) => ({ value: f.id, label: f.name })))}
       ${field('Amount per student', 'amount', 'type="number" min="1" step="1" required')}${field('Description', 'description', '', 'Optional, for example Term 1 tuition')}</div>
       <p class="err" id="bcerr" role="alert"></p><button class="btn" type="submit">Charge class</button></form>`
-      : `<div class="panel">${empty('Setup needed', 'Add at least one class and one academic term under School setup before charging fees.')}</div>`));
+      : `<div class="panel">${empty('Setup needed', 'Add at least one class and one academic term under School setup before charging fees.')}</div>`) + recent);
+  document.querySelectorAll('[data-undo-journal]').forEach((u) => u.addEventListener('click', () => undoChargeDialog({ journalNo: u.dataset.undoJournal })));
   const f = $('#bc'); if (!f) return;
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); const d = formData(e.target);
-    try { const r = await api('POST', '/finance/charges/bulk', { classId: +d.classId, termId: +d.termId, feeItemId: +d.feeItemId, amountMinor: +d.amount, description: d.description || undefined }); toast(`Charged ${r.charged} students, skipped ${r.skipped}`); $('#bcerr').textContent = ''; }
+    try { const r = await api('POST', '/finance/charges/bulk', { classId: +d.classId, termId: +d.termId, feeItemId: +d.feeItemId, amountMinor: +d.amount, description: d.description || undefined }); toast(`Charged ${r.charged} students, skipped ${r.skipped}`); render(); }
     catch (err) { $('#bcerr').textContent = err.message; }
   });
 }
@@ -1235,7 +1270,9 @@ async function trialBalancePage() {
 }
 
 async function setupPage() {
-  const [{ school }, { classes }, { terms }] = await Promise.all([api('GET', '/school/profile'), api('GET', '/school/classes'), api('GET', '/school/academic/terms')]);
+  const [{ school }, { classes }, { terms }, { years }, fees] = await Promise.all([api('GET', '/school/profile'), api('GET', '/school/classes'), api('GET', '/school/academic/terms'), api('GET', '/school/academic/years'),
+    can('finance.read') ? api('GET', '/school/fee-items') : { feeItems: [] }]);
+  const classOptions = classes.map((c) => ({ value: c.id, label: c.name + (c.stream ? ' ' + c.stream : '') }));
   shell(pageHead('School setup', 'Your school profile, classes and terms.') + `
     <form class="panel" id="pf"><h2>School profile</h2><div class="grid">${field('School name', 'name', `required value="${esc(school.name)}"`)}${field('Phone', 'phone', `value="${esc(school.phone || '')}"`)}
       ${field('Email', 'email', `type="email" value="${esc(school.email || '')}"`)}${field('Address', 'address', `value="${esc(school.address || '')}"`)}${field('District', 'district', `value="${esc(school.district || '')}"`)}
@@ -1246,12 +1283,23 @@ async function setupPage() {
       <form id="cf2" class="toolbar">${field('Class name', 'name', 'required')}${field('Stream', 'stream', '', 'Optional')}${field('Order', 'levelOrder', 'type="number" min="0" value="0"', 'Lower numbers list first')}<div><button class="btn" type="submit">Add class</button></div></form></div>
     <div class="panel"><h2>Academic years and terms</h2>${terms.length ? table([{ h: 'Year' }, { h: 'Term' }, { h: 'Starts' }, { h: 'Ends' }], terms.map((t) => `<tr><td>${esc(t.year)}</td><td>${esc(t.name)}</td><td>${esc(t.starts_on)}</td><td>${esc(t.ends_on)}</td></tr>`)) : empty('No terms yet', 'Create the year first, then add its terms.')}
       <form id="yf" class="toolbar">${field('Year name', 'name', 'required placeholder="2026"')}${field('Starts', 'startsOn', 'type="date" required')}${field('Ends', 'endsOn', 'type="date" required')}<div><button class="btn" type="submit">Add year</button></div></form>
-      <form id="tf" class="toolbar">${field('Year', 'academicYearId', 'type="number" required placeholder="Year id"', 'Shown after you add a year')}${field('Term name', 'name', 'required placeholder="Term 1"')}${field('Starts', 'startsOn', 'type="date" required')}${field('Ends', 'endsOn', 'type="date" required')}<div><button class="btn" type="submit">Add term</button></div></form></div>`);
+      <form id="tf" class="toolbar">${select('Year', 'academicYearId', years.map((y) => ({ value: y.id, label: y.name })), 'required')}${field('Term name', 'name', 'required placeholder="Term 1"')}${field('Starts', 'startsOn', 'type="date" required')}${field('Ends', 'endsOn', 'type="date" required')}<div><button class="btn" type="submit">Add term</button></div></form></div>
+    <div class="panel"><h2>Fees you charge</h2>${fees.feeItems.length ? table([{ h: 'Fee' }], fees.feeItems.map((f) => `<tr><td>${esc(f.name)}</td></tr>`)) : empty('No fees yet', 'Add Lunch, Uniform, Transport and so on.')}
+      ${can('finance.journal') ? `<form id="ff" class="toolbar">${field('Fee name', 'name', 'required maxlength="60"')}<div><button class="btn" type="submit">Add fee</button></div></form>` : ''}</div>
+    <div class="panel"><h2>End of year promotion</h2><p class="muted">Moves every active student in one class. Start with the highest class so that two classes do not get mixed.</p>
+      ${classes.length ? `<form id="prf" class="toolbar">${select('From class', 'fromClassId', classOptions)}${select('Move to', 'toClassId', [...classOptions, { value: 'graduate', label: 'Mark as graduated' }])}<div><button class="btn" type="submit">Move students</button></div></form>` : empty('No classes yet', 'Add classes first.')}</div>`);
   const hook = (id, fn) => $(id).addEventListener('submit', async (e) => { e.preventDefault(); try { await fn(formData(e.target)); render(); } catch (err) { fail(err); } });
   hook('#pf', async (d) => { await api('PATCH', '/school/profile', d); state.school = (await api('GET', '/school/profile')).school; toast('Profile saved'); });
   hook('#cf2', async (d) => { await api('POST', '/school/classes', { ...d, levelOrder: +d.levelOrder }); toast('Class added'); });
-  hook('#yf', async (d) => { const r = await api('POST', '/school/academic/years', { ...d, isCurrent: true }); toast(`Year added. Its id is ${r.id}. Use it when adding terms.`); });
+  hook('#yf', async (d) => { await api('POST', '/school/academic/years', { ...d, isCurrent: true }); toast('Year added'); });
   hook('#tf', async (d) => { await api('POST', '/school/academic/terms', { ...d, academicYearId: +d.academicYearId, isCurrent: true }); toast('Term added'); });
+  if ($('#ff')) hook('#ff', async (d) => { await api('POST', '/school/fee-items', d); toast('Fee added'); });
+  if ($('#prf')) $('#prf').addEventListener('submit', (e) => {
+    e.preventDefault(); const d = formData(e.target), graduate = d.toClassId === 'graduate';
+    const name = (id) => classOptions.find((c) => String(c.value) === String(id))?.label || '';
+    formDialog('Move students', `<p>${graduate ? `Mark every active student in ${esc(name(d.fromClassId))} as graduated?` : `Move every active student from ${esc(name(d.fromClassId))} to ${esc(name(d.toClassId))}?`}</p>`,
+      'Move students', () => api('POST', `/school/classes/${d.fromClassId}/promote`, graduate ? { graduate: true } : { toClassId: +d.toClassId }), (r) => `${r.moved} students updated`);
+  });
   $('#copy-workspace-link')?.addEventListener('click', async () => { const link = location.origin + '/?school=' + encodeURIComponent(school.school_code) + '#/login'; try { await navigator.clipboard.writeText(link); toast('School sign-in link copied'); } catch (e) { toast('Copy is unavailable. Select the link instead.', true); } });
 }
 

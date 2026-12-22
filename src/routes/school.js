@@ -394,7 +394,9 @@ school.get('/family/children/:id/ledger', need('portal.family'), async (c) => {
 
 export async function ledgerFor(db, schoolId, studentId) {
   const { results } = await db.prepare(
-    `SELECT id,entry_type,amount_minor,description,term_id,receipt_id,created_at FROM student_ledgers WHERE school_id=? AND student_id=? ORDER BY id`).bind(schoolId, studentId).all();
+    `SELECT l.id,l.entry_type,l.amount_minor,l.description,l.term_id,l.receipt_id,l.created_at,
+       EXISTS (SELECT 1 FROM student_ledgers r WHERE r.school_id=l.school_id AND r.reverses_entry_id=l.id) AS undone
+     FROM student_ledgers l WHERE l.school_id=? AND l.student_id=? ORDER BY l.id`).bind(schoolId, studentId).all();
   let run = 0;
   const entries = results.map((e) => ({ ...e, running_balance_minor: (run += e.amount_minor) }));
   return { entries, balanceMinor: run };
@@ -426,6 +428,74 @@ school.post('/academic/terms', need('school.manage'), async (c) => {
 });
 school.get('/fee-items', need('finance.read'), async (c) =>
   c.json({ feeItems: (await c.env.DB.prepare('SELECT id,name FROM fee_items WHERE school_id=?').bind(sid(c)).all()).results }));
+
+school.post('/fee-items', need('finance.journal'), async (c) => {
+  const b = await c.req.json().catch(() => ({})), s = sid(c), db = c.env.DB;
+  const name = str(b.name, 60);
+  if (!name) return c.json({ error: 'Fee name is required' }, 400);
+  if (await db.prepare('SELECT 1 FROM fee_items WHERE school_id=? AND lower(name)=lower(?)').bind(s, name).first()) return c.json({ error: 'That fee already exists' }, 409);
+  const r = await db.prepare("INSERT INTO fee_items (school_id,name,income_account_id) SELECT ?,?,id FROM accounts WHERE school_id=? AND code='4100'").bind(s, name, s).run();
+  await audit(db, { schoolId: s, actorType: 'user', actorId: c.get('auth').id, action: 'fee_item.create', entity: 'fee_item', entityId: r.meta.last_row_id, detail: { name }, ip: ip(c) });
+  return c.json({ id: r.meta.last_row_id }, 201);
+});
+
+school.get('/academic/years', need('academics.read'), async (c) =>
+  c.json({ years: (await c.env.DB.prepare('SELECT id,name FROM academic_years WHERE school_id=? ORDER BY starts_on DESC').bind(sid(c)).all()).results }));
+
+const STATUSES = ['active', 'transferred', 'graduated', 'suspended', 'withdrawn'];
+school.patch('/students/:id', need('students.write'), async (c) => {
+  const id = Number(c.req.param('id')), b = await c.req.json().catch(() => ({})), s = sid(c), db = c.env.DB, uid = c.get('auth').id;
+  const cur = await db.prepare('SELECT status,class_id FROM students WHERE id=? AND school_id=?').bind(id, s).first();
+  if (!cur) return c.json({ error: 'Student not found' }, 404);
+  const sets = [], args = [];
+  const set = (col, v) => { sets.push(`${col}=?`); args.push(v); };
+  for (const [k, col] of [['firstName', 'first_name'], ['lastName', 'last_name']]) if (k in b) {
+    if (!str(b[k], 60)) return c.json({ error: 'First and last name are required' }, 400);
+    set(col, str(b[k], 60));
+  }
+  if ('gender' in b) { if (b.gender && !['M', 'F'].includes(b.gender)) return c.json({ error: 'Gender must be M or F' }, 400); set('gender', b.gender || null); }
+  if ('dateOfBirth' in b) { if (b.dateOfBirth && !/^\d{4}-\d{2}-\d{2}$/.test(b.dateOfBirth)) return c.json({ error: 'Use a date like 2018-04-30' }, 400); set('date_of_birth', b.dateOfBirth || null); }
+  if ('classId' in b) {
+    if (b.classId && !(await db.prepare('SELECT 1 FROM classes WHERE id=? AND school_id=?').bind(Number(b.classId), s).first())) return c.json({ error: 'Class not found' }, 400);
+    set('class_id', b.classId ? Number(b.classId) : null);
+  }
+  if ('status' in b) {
+    if (!STATUSES.includes(b.status)) return c.json({ error: 'Invalid status' }, 400);
+    if (b.status === 'active' && cur.status !== 'active') {
+      const lim = await planLimits(db, s);
+      const n = await db.prepare("SELECT COUNT(*) n FROM students WHERE school_id=? AND status='active'").bind(s).first();
+      if (lim.max_students != null && n.n >= lim.max_students) return c.json({ error: 'Student limit for your plan has been reached' }, 402);
+    }
+    set('status', b.status);
+  }
+  if (!sets.length) return c.json({ error: 'Nothing to change' }, 400);
+  await db.batch([
+    db.prepare(`UPDATE students SET ${sets.join(',')} WHERE id=? AND school_id=?`).bind(...args, id, s),
+    db.prepare('INSERT INTO student_history (school_id,student_id,event,detail,created_by) VALUES (?,?,?,?,?)')
+      .bind(s, id, 'updated', JSON.stringify({ from: cur, to: { status: b.status, classId: b.classId } }), uid),
+  ]);
+  await audit(db, { schoolId: s, actorType: 'user', actorId: uid, action: 'student.update', entity: 'student', entityId: id, ip: ip(c) });
+  return c.json({ ok: true });
+});
+
+// End of year: move every active student of a class to the next class, or mark them graduated.
+school.post('/classes/:id/promote', need('students.write'), async (c) => {
+  const from = Number(c.req.param('id')), b = await c.req.json().catch(() => ({})), s = sid(c), db = c.env.DB, uid = c.get('auth').id;
+  const graduate = b.graduate === true, to = graduate ? null : Number(b.toClassId);
+  const has = (id) => db.prepare('SELECT 1 FROM classes WHERE id=? AND school_id=?').bind(id, s).first();
+  if (!(await has(from)) || (!graduate && !(await has(to)))) return c.json({ error: 'Class not found' }, 404);
+  if (from === to) return c.json({ error: 'Choose a different class to move to' }, 400);
+  const WHERE = "WHERE school_id=? AND class_id=? AND status='active'";
+  const out = await db.batch([
+    db.prepare(`INSERT INTO student_history (school_id,student_id,event,detail,created_by) SELECT school_id,id,?,?,? FROM students ${WHERE}`)
+      .bind(graduate ? 'graduated' : 'promoted', JSON.stringify({ fromClassId: from, toClassId: to }), uid, s, from),
+    graduate ? db.prepare(`UPDATE students SET status='graduated' ${WHERE}`).bind(s, from)
+      : db.prepare(`UPDATE students SET class_id=? ${WHERE}`).bind(to, s, from),
+  ]);
+  const moved = out[0].meta.changes;
+  await audit(db, { schoolId: s, actorType: 'user', actorId: uid, action: 'class.promote', entity: 'class', entityId: from, detail: { to, graduate, moved }, ip: ip(c) });
+  return c.json({ moved });
+});
 
 school.get('/permissions', need('users.manage'), async (c) =>
   c.json({ permissions: (await c.env.DB.prepare('SELECT code,description FROM permissions ORDER BY code').all()).results, mine: c.get('auth').perms }));

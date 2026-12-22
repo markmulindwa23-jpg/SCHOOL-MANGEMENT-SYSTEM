@@ -106,13 +106,18 @@ platform.post('/schools/:id/payments', async (c) => {
   const id = Number(c.req.param('id'));
   const b = await c.req.json().catch(() => ({}));
   if (!Number.isInteger(b.amountMinor) || b.amountMinor <= 0) return c.json({ error: 'amountMinor must be a positive whole number' }, 400);
+  if (!['cash', 'bank', 'mtn_momo', 'airtel_money', 'other'].includes(b.method || 'other')) return c.json({ error: 'Invalid payment method' }, 400);
   const sub = await c.env.DB.prepare('SELECT s.*, p.billing_period FROM subscriptions s JOIN subscription_plans p ON p.id=s.plan_id WHERE s.school_id=? ORDER BY s.id DESC LIMIT 1').bind(id).first();
   const r = await c.env.DB.prepare('INSERT INTO subscription_payments (school_id,subscription_id,amount_minor,method,reference,status,verified_by,verified_at) VALUES (?,?,?,?,?,?,?,datetime(\'now\'))')
     .bind(id, sub?.id ?? null, b.amountMinor, b.method || 'other', b.reference ?? null, 'verified', c.get('auth').id).run();
   if (sub) {
     const base = sub.expires_on > isoDate(new Date()) ? new Date(sub.expires_on) : new Date();
     const next = isoDate(new Date(base.getTime() + (periodDays[sub.billing_period] || 30) * 86400000));
+    // Reopen only if the school was closed by expiry, never if the platform owner suspended it by hand.
+    const last = await c.env.DB.prepare("SELECT action FROM audit_logs WHERE school_id=? AND action IN ('school.suspend','school.deactivate','school.reactivate','school.approve') ORDER BY id DESC LIMIT 1").bind(id).first();
+    const reopen = sub.status === 'expired' && !['school.suspend', 'school.deactivate'].includes(last?.action) && next >= isoDate(new Date());
     await c.env.DB.batch([
+      ...(reopen ? [c.env.DB.prepare("UPDATE schools SET status='active' WHERE id=? AND status='suspended'").bind(id)] : []),
       c.env.DB.prepare("UPDATE subscriptions SET status='active', expires_on=? WHERE id=?").bind(next, sub.id),
       c.env.DB.prepare("UPDATE schools SET status='active' WHERE id=? AND status IN ('trial','active')").bind(id),
     ]);

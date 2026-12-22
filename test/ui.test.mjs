@@ -477,3 +477,44 @@ test('UI: pin button toggles the menu pin and the drag handle is present', async
   assert.equal(b.$('#pin-toggle').getAttribute('aria-pressed'), 'false'); assert.equal(b.$('#pin-toggle .lbl').textContent, 'Pin menu open');
   b.click(b.$('#pin-toggle')); await b.until(() => b.$('.shell').dataset.pin === '1', 'pinned again');
 });
+
+test('UI: fee items, arrears, undo, edit and promotion screens work', async () => {
+  const d1 = createD1(); const env = { DB: d1, sqlite: d1.sqlite }; const q = env.sqlite;
+  const b = await browser(env, '#/register');
+  await b.until(() => b.$('#reg'), 'register');
+  b.set('#f-schoolName', 'Lake Primary'); b.set('#f-directorName', 'Dee'); b.set('#f-directorUsername', 'dee'); b.set('#f-directorPassword', PW); b.submit('#reg');
+  const code = (await b.until(() => b.$('.code-out'), 'code')).textContent;
+  const { id: sid } = q.prepare('SELECT id FROM schools WHERE school_code=?').get(code);
+  q.prepare("UPDATE schools SET status='active' WHERE id=?").run(sid);
+  const { seedSchoolDefaults } = await import('../src/lib/db.js'); await seedSchoolDefaults(env.DB, sid, 'Lake Primary');
+  q.prepare("INSERT INTO classes (school_id,name,stream) VALUES (?,'P1',''),(?,'P2','')").run(sid, sid);
+  q.prepare("INSERT INTO students (school_id,admission_no,first_name,last_name,class_id) VALUES (?,'1','Ann','Ok',(SELECT id FROM classes WHERE school_id=? AND name='P1'))").run(sid, sid);
+  const st = q.prepare('SELECT id FROM students WHERE school_id=?').get(sid).id;
+  const c = await browser(env, '#/login');
+  await c.until(() => c.$('#login'), 'login');
+  c.set('#f-schoolCode', code); c.set('#f-username', 'dee'); c.set('#f-password', PW); c.submit('#login');
+  await c.until(() => c.$('.shell'), 'signed in');
+
+  await c.go('#/setup'); await c.until(() => c.$('#ff'), 'fee form');
+  c.set('#ff [name=name]', 'Lunch'); c.submit('#ff');
+  await c.until(() => q.prepare("SELECT 1 x FROM fee_items WHERE name='Lunch'").get(), 'fee saved');
+
+  await c.go('#/students/' + st); await c.until(() => c.$('#arrears'), 'student page');
+  c.click(c.$('#arrears')); await c.until(() => c.$('#fd'), 'arrears dialog');
+  c.set('#fd [name=amount]', '4000'); c.submit('#fd');
+  await c.until(() => c.$('[data-undo]'), 'undo button');
+  c.click(c.$('[data-undo]')); await c.until(() => c.$('#fd [name=reason]'), 'undo dialog');
+  c.set('#fd [name=reason]', 'wrong figure'); c.submit('#fd');
+  await c.until(() => !c.$('[data-undo]') && c.text().includes('Undone: wrong figure'), 'undone');
+
+  await c.until(() => c.$('#edit-student'), 'edit button'); c.click(c.$('#edit-student'));
+  await c.until(() => c.$('#ed-status'), 'edit dialog');
+  c.set('#fd [name=firstName]', 'Anna'); c.submit('#fd');
+  await c.until(() => c.text().includes('Anna Ok'), 'renamed');
+
+  await c.go('#/setup'); await c.until(() => c.$('#prf'), 'promotion form');
+  c.$('#prf [name=toClassId]').selectedIndex = 1; c.submit('#prf');
+  await c.until(() => c.$('#fd'), 'confirm'); c.submit('#fd');
+  await c.until(() => q.prepare('SELECT c.name FROM students s JOIN classes c ON c.id=s.class_id WHERE s.id=?').get(st).name === 'P2', 'promoted');
+  await c.go('#/charges'); await c.until(() => c.text().includes('Recent charges'), 'recent charges');
+});

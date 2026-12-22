@@ -617,3 +617,55 @@ test('bulk charging a large class stays within the D1 free query limit', async (
   assert.equal((await d.get('/api/finance/outstanding')).json.totalMinor, 450000);
   assert.equal((await d.get('/api/finance/trial-balance')).json.balanced, true);
 });
+
+test('a wrong class charge can be undone and charged again; opening balances post once', async () => {
+  const w = await world(), d = w.a.dir, s = await seedAcademics(d);
+  const a = (await admit(d, 'Ann', s.classId)).json.id, b = (await admit(d, 'Ben', s.classId)).json.id;
+  assert.equal((await d.post('/api/school/fee-items', { name: 'Lunch' })).status, 201);
+  assert.equal((await d.post('/api/school/fee-items', { name: 'lunch' })).status, 409);
+  const body = { classId: s.classId, feeItemId: s.feeItemId, termId: s.termId, amountMinor: 900000 };
+  await d.post('/api/finance/charges/bulk', body);
+  const posting = (await d.get('/api/finance/charges/recent')).json.charges[0];
+  const entry = (await d.get(`/api/finance/students/${a}/ledger`)).json.entries[0].id;
+  assert.equal((await d.post('/api/finance/charges/reverse', { entryId: entry, reason: 'typed wrong' })).json.undone, 1);
+  assert.equal((await d.post('/api/finance/charges/reverse', { entryId: entry, reason: 'typed wrong' })).status, 409);
+  assert.equal((await d.post('/api/finance/charges/reverse', { journalNo: posting.journal_no, reason: 'typed wrong' })).json.undone, 1);
+  assert.equal((await d.get('/api/finance/summary')).json.totalBilledMinor, 0);
+  assert.deepEqual((await d.post('/api/finance/charges/bulk', { ...body, amountMinor: 90000 })).json, { charged: 2, skipped: 0 });
+  assert.equal((await d.post('/api/finance/opening-balances', { studentId: b, amountMinor: 5000 })).status, 201);
+  assert.equal((await d.post('/api/finance/opening-balances', { studentId: b, amountMinor: 5000 })).status, 409);
+  assert.equal((await d.get('/api/finance/outstanding')).json.totalMinor, 185000);
+  const tb = (await d.get('/api/finance/trial-balance')).json;
+  assert.equal(tb.balanced, true);
+  assert.equal(tb.accounts.find((x) => x.code === '1200').debits - tb.accounts.find((x) => x.code === '1200').credits, 185000);
+  assert.equal((await w.b.dir.post('/api/finance/charges/reverse', { journalNo: posting.journal_no, reason: 'other school' })).status, 404);
+  assert.equal((await w.b.dir.post('/api/finance/opening-balances', { studentId: b, amountMinor: 1 })).status, 404);
+});
+
+test('students can be edited and promoted, and debts stay visible after they leave', async () => {
+  const w = await world(), d = w.a.dir, s = await seedAcademics(d);
+  const id = (await admit(d, 'Cara', s.classId)).json.id;
+  const p2 = (await d.post('/api/school/classes', { name: 'P2' })).json.id;
+  await d.post('/api/finance/charges', { studentId: id, feeItemId: s.feeItemId, termId: s.termId, amountMinor: 7000 });
+  assert.equal((await d.patch(`/api/school/students/${id}`, { firstName: 'Carol' })).status, 200);
+  assert.equal((await w.b.dir.patch(`/api/school/students/${id}`, { firstName: 'X' })).status, 404);
+  assert.equal((await d.post(`/api/school/classes/${s.classId}/promote`, { toClassId: p2 })).json.moved, 1);
+  assert.equal((await d.post(`/api/school/classes/${p2}/promote`, { graduate: true })).json.moved, 1);
+  const out = (await d.get('/api/finance/outstanding')).json.students;
+  assert.deepEqual(out.map((x) => [x.first_name, x.status]), [['Carol', 'graduated']]);
+});
+
+test('a payment reopens a school closed by expiry but not one suspended by the owner', async () => {
+  const w = await world(), q = w.env.sqlite;
+  const status = () => q.prepare('SELECT status FROM schools WHERE id=?').get(w.a.id).status;
+  const expire = () => { q.prepare("UPDATE subscriptions SET status='expired', expires_on=date('now','-40 days') WHERE school_id=?").run(w.a.id); q.prepare("UPDATE schools SET status='suspended' WHERE id=?").run(w.a.id); };
+  // approve the school on a paid plan so a payment adds time
+  q.prepare("UPDATE subscriptions SET plan_id=(SELECT id FROM subscription_plans WHERE code='starter_term') WHERE school_id=?").run(w.a.id);
+  expire();
+  assert.equal((await w.owner.post(`/api/platform/schools/${w.a.id}/payments`, { amountMinor: 1000, method: 'cash' })).status, 201);
+  assert.equal(status(), 'active');
+  await w.owner.post(`/api/platform/schools/${w.a.id}/suspend`, {});
+  expire();
+  await w.owner.post(`/api/platform/schools/${w.a.id}/payments`, { amountMinor: 1000, method: 'cash' });
+  assert.equal(status(), 'suspended');
+});

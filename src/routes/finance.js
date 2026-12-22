@@ -95,15 +95,96 @@ finance.post('/charges/bulk', need('finance.journal'), async (c) => {
   return c.json({ charged, skipped: total - charged });
 });
 
+// Recent charges, one row per posting (a single student or a whole class).
+finance.get('/charges/recent', need('finance.read'), async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT j.journal_no,j.entry_date,l.description,COUNT(*) AS students,SUM(l.amount_minor) AS total_minor,
+       SUM(CASE WHEN r.id IS NULL THEN 1 ELSE 0 END) AS remaining
+     FROM student_ledgers l JOIN journals j ON j.school_id=l.school_id AND j.id=l.journal_id
+     LEFT JOIN student_ledgers r ON r.school_id=l.school_id AND r.reverses_entry_id=l.id
+     WHERE l.school_id=? AND l.entry_type IN ('charge','opening') GROUP BY j.id ORDER BY j.id DESC LIMIT 30`).bind(sid(c)).all();
+  return c.json({ charges: results });
+});
+
+// Undo a wrong charge or opening balance, for one ledger entry or for everything in one journal.
+// Nothing is deleted from the books: an opposite entry and journal are posted.
+finance.post('/charges/reverse', need('finance.approve'), async (c) => {
+  const b = await c.req.json().catch(() => ({})), s = sid(c), db = c.env.DB, uid = c.get('auth').id;
+  const reason = String(b.reason || '').trim().slice(0, 200);
+  if (reason.length < 5) return c.json({ error: 'A reason of at least 5 characters is required' }, 400);
+  const byEntry = posInt(b.entryId);
+  const found = byEntry
+    ? await db.prepare("SELECT journal_id FROM student_ledgers WHERE school_id=? AND id=? AND entry_type IN ('charge','opening')").bind(s, b.entryId).first()
+    : await db.prepare("SELECT l.journal_id FROM student_ledgers l JOIN journals j ON j.school_id=l.school_id AND j.id=l.journal_id WHERE l.school_id=? AND j.journal_no=? AND l.entry_type IN ('charge','opening') LIMIT 1").bind(s, String(b.journalNo || '')).first();
+  if (!found) return c.json({ error: 'Charge not found' }, 404);
+  const OPEN = `FROM student_ledgers l WHERE l.school_id=? AND l.journal_id=? AND l.entry_type IN ('charge','opening')${byEntry ? ' AND l.id=?' : ''}
+    AND NOT EXISTS (SELECT 1 FROM student_ledgers r WHERE r.school_id=l.school_id AND r.reverses_entry_id=l.id)`;
+  const args = byEntry ? [s, found.journal_id, b.entryId] : [s, found.journal_id];
+  if (!(await db.prepare(`SELECT COUNT(*) n ${OPEN}`).bind(...args).first()).n) return c.json({ error: 'This charge has already been undone' }, 409);
+  const no = await nextNo(db, s, 'journal_seq', 'JV');
+  let out;
+  try {
+    out = await db.batch([
+      db.prepare("INSERT INTO journals (school_id,journal_no,entry_date,memo,source,reverses_journal_id,posted_by) VALUES (?,?,date('now'),?,'reversal',?,?)").bind(s, no, `Charge undone: ${reason}`, found.journal_id, uid),
+      db.prepare(`INSERT INTO journal_lines (school_id,journal_id,account_id,debit_minor,credit_minor,student_id)
+        SELECT ?,(${J}),x.account_id,x.credit_minor,x.debit_minor,x.student_id FROM journal_lines x
+        WHERE x.school_id=? AND x.journal_id=? AND x.student_id IN (SELECT l.student_id ${OPEN})`).bind(s, s, no, s, found.journal_id, ...args),
+      // frees the term and fee item so the correct amount can be charged
+      db.prepare(`DELETE FROM fee_charges WHERE school_id=? AND ledger_entry_id IN (SELECT l.id ${OPEN})`).bind(s, ...args),
+      db.prepare(`INSERT INTO student_ledgers (school_id,student_id,term_id,entry_type,amount_minor,description,journal_id,reverses_entry_id,created_by)
+        SELECT l.school_id,l.student_id,l.term_id,'reversal',-l.amount_minor,?,(${J}),l.id,? ${OPEN}`).bind(`Undone: ${reason}`, s, no, uid, ...args),
+    ]);
+  } catch (error) {
+    if (String(error.message).includes('UNIQUE')) return c.json({ error: 'This charge has already been undone' }, 409);
+    throw error;
+  }
+  const undone = out[3].meta.changes;
+  await audit(db, { schoolId: s, actorType: 'user', actorId: uid, action: 'fee.charge.reverse', entity: 'journal', entityId: found.journal_id, detail: { reason, students: undone, journal: no }, ip: ip(c) });
+  return c.json({ ok: true, undone });
+});
+
+// Money a student already owed before the school started using the system.
+// Posted against Retained Surplus because it is not income of the current period.
+finance.post('/opening-balances', need('finance.journal'), async (c) => {
+  const b = await c.req.json().catch(() => ({})), s = sid(c), db = c.env.DB, uid = c.get('auth').id;
+  if (!posInt(b.amountMinor)) return c.json({ error: 'The amount must be a positive whole number' }, 400);
+  const st = await db.prepare('SELECT id FROM students WHERE id=? AND school_id=?').bind(Number(b.studentId), s).first();
+  if (!st) return c.json({ error: 'Student not found' }, 404);
+  const NONE = `NOT EXISTS (SELECT 1 FROM student_ledgers l WHERE l.school_id=? AND l.student_id=? AND l.entry_type='opening'
+    AND NOT EXISTS (SELECT 1 FROM student_ledgers r WHERE r.school_id=l.school_id AND r.reverses_entry_id=l.id))`;
+  const exists = async () => !(await db.prepare(`SELECT ${NONE} AS free`).bind(s, st.id).first()).free;
+  const conflict = () => c.json({ error: 'This student already has an opening balance. Undo it first to change it.' }, 409);
+  if (await exists()) return conflict();
+  const no = await nextNo(db, s, 'journal_seq', 'JV');
+  const desc = String(b.description || '').trim().slice(0, 200) || 'Balance brought forward';
+  try {
+    await db.batch([
+      // Inserts nothing if another request got there first; the lines then fail and the batch rolls back.
+      db.prepare(`INSERT INTO journals (school_id,journal_no,entry_date,memo,source,posted_by) SELECT ?,?,date('now'),?,'opening_balance',? WHERE ${NONE}`).bind(s, no, desc, uid, s, st.id),
+      db.prepare(`INSERT INTO journal_lines (school_id,journal_id,account_id,debit_minor,credit_minor,student_id)
+        VALUES (?,(${J}),(SELECT id FROM accounts WHERE school_id=? AND code='1200'),?,0,?)`).bind(s, s, no, s, b.amountMinor, st.id),
+      db.prepare(`INSERT INTO journal_lines (school_id,journal_id,account_id,debit_minor,credit_minor,student_id)
+        VALUES (?,(${J}),(SELECT id FROM accounts WHERE school_id=? AND code='3000'),0,?,?)`).bind(s, s, no, s, b.amountMinor, st.id),
+      db.prepare(`INSERT INTO student_ledgers (school_id,student_id,entry_type,amount_minor,description,journal_id,created_by)
+        VALUES (?,?,'opening',?,?,(${J}),?)`).bind(s, st.id, b.amountMinor, desc, s, no, uid),
+    ]);
+  } catch (error) {
+    if (await exists()) return conflict();
+    throw error;
+  }
+  await audit(db, { schoolId: s, actorType: 'user', actorId: uid, action: 'fee.opening_balance', entity: 'student', entityId: st.id, detail: { amountMinor: b.amountMinor, journal: no }, ip: ip(c) });
+  return c.json({ journalNo: no }, 201);
+});
+
 finance.get('/outstanding', need('finance.read'), async (c) => {
   const { classId } = c.req.query();
   const args = [sid(c)]; let extra = '';
   if (classId) { extra = 'AND s.class_id=?'; args.push(Number(classId)); }
   const { results } = await c.env.DB.prepare(
-    `SELECT s.id,s.admission_no,s.first_name,s.last_name,c.name AS class_name,
+    `SELECT s.id,s.admission_no,s.first_name,s.last_name,s.status,c.name AS class_name,
        (SELECT SUM(amount_minor) FROM student_ledgers l WHERE l.school_id=s.school_id AND l.student_id=s.id) AS balance_minor
      FROM students s LEFT JOIN classes c ON c.school_id=s.school_id AND c.id=s.class_id
-     WHERE s.school_id=? AND s.status='active' ${extra}
+     WHERE s.school_id=? ${extra}
      AND (SELECT SUM(amount_minor) FROM student_ledgers l WHERE l.school_id=s.school_id AND l.student_id=s.id) > 0
      ORDER BY balance_minor DESC`).bind(...args).all();
   return c.json({ students: results, totalMinor: results.reduce((t, r) => t + r.balance_minor, 0) });
@@ -114,7 +195,7 @@ finance.get('/summary', need('finance.read'), async (c) => {
   const today = await db.prepare("SELECT COALESCE(SUM(total_minor),0) t FROM receipts WHERE school_id=? AND status='posted' AND received_on=date('now')").bind(s).first();
   const d30 = await db.prepare("SELECT COALESCE(SUM(total_minor),0) t FROM receipts WHERE school_id=? AND status='posted' AND received_on>=date('now','-30 days')").bind(s).first();
   const recent = await db.prepare('SELECT receipt_no,payer_name,total_minor,received_on,status FROM receipts WHERE school_id=? ORDER BY id DESC LIMIT 5').bind(s).all();
-  const billed = await db.prepare("SELECT COALESCE(SUM(amount_minor),0) t FROM student_ledgers WHERE school_id=? AND entry_type IN ('opening','charge')").bind(s).first();
+  const billed = await db.prepare("SELECT COALESCE(SUM(amount_minor),0) t FROM student_ledgers WHERE school_id=? AND (entry_type IN ('opening','charge') OR reverses_entry_id IN (SELECT id FROM student_ledgers WHERE entry_type IN ('opening','charge')))").bind(s).first();
   const got = await db.prepare("SELECT COALESCE(SUM(total_minor),0) t FROM receipts WHERE school_id=? AND status='posted'").bind(s).first();
   return c.json({ outstandingMinor: out.t, studentsOwing: out.n, collectedTodayMinor: today.t, collected30dMinor: d30.t, totalBilledMinor: billed.t, totalCollectedMinor: got.t, recent: recent.results });
 });

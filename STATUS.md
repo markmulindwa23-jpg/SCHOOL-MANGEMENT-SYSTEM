@@ -3,6 +3,14 @@
 Last updated: 2026-12-13 (all 32 tests run and passing; privacy and terms pages added)
 
 
+## Corrections and everyday gaps (2026-12-22, 44 tests passing)
+- Overlapping payments and reversals post once (migration 0009). Class charging is one batch.
+- Undo a wrong charge or opening balance (finance.approve); add fee items; enter old arrears.
+- Edit, promote and graduate students; debts of students who left stay in the outstanding list.
+- A payment reopens a school closed by expiry, not one suspended by the owner.
+- Deploy order: back up, run `npm run db:migrate:remote`, then push. CI does not apply migrations.
+- Not yet checked in a real browser.
+
 ## Acadex help desk and release readiness (2026-12-13)
 - Added a school-scoped support request workflow: staff can submit issues, track status and read the Director's response; users cannot see another school's requests.
 - Added an optional Cloudflare Workers AI help assistant. It receives only the user's question and is explicitly instructed not to access or request private school records, passwords or payment details. The AI binding is declared in wrangler.jsonc; it must be available in the Cloudflare account for live answers.
