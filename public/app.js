@@ -1859,16 +1859,25 @@ async function render() {
   finally { rendering = false; document.body.classList.remove('route-loading'); }
 }
 function pageLoadingPreview(title, message) {
-  const block = '<div class="preview-stat-grid" aria-hidden="true">' +
-    '<div class="preview-stat"><i></i><b></b><span></span></div>'.repeat(3) +
-    '</div><div class="preview-content-grid" aria-hidden="true">' +
-    '<section class="preview-panel"><div class="preview-heading"></div>' +
-    '<div class="preview-chart"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></section>' +
-    '<section class="preview-panel"><div class="preview-heading short"></div>' +
-    '<div class="preview-record"><i></i><span></span><b></b></div>'.repeat(5) +
-    '</section></div>';
-  return pageHead(title, '') + '<section class="page-preview" role="status" aria-live="polite"><p class="muted">' +
-    esc(message) + '</p>' + block + '<span class="sr-only">Page content is loading.</span></section>';
+  const path = currentPath();
+  const times = (n, html) => html.repeat(n);
+  const line = (w = '') => `<i class="sk ${w}"></i>`;
+  const box = (inner, cls = '') => `<section class="sk-box ${cls}">${inner}</section>`;
+  const rows = (n, cells) => times(n, `<div class="sk-row">${times(cells, line())}</div>`);
+  const stats = (n) => `<div class="sk-grid n${n}">${times(n, box(line('dot') + line('mid') + line('big') + line('short')))}</div>`;
+  const table = box(line('mid') + line('field') + rows(7, 5));
+  const fields = (n) => times(n, line('short') + line('field'));
+  let body;
+  if (path === '/') body = stats(4) + `<div class="sk-grid sk-split">${box(line('mid') + line('gauge'))}${box(line('mid') + `<div class="sk-bars">${times(7, line())}</div>`)}</div>` + box(line('mid') + rows(4, 5));
+  else if (/^\/students\/\d+$/.test(path)) body = box(line('avatar') + line('mid') + line('short')) + stats(3) + table;
+  else if (['/receipts/new', '/charges', '/setup', '/appearance'].includes(path)) body = `<div class="sk-grid n2">${box(fields(4) + line('button'))}${box(line('mid') + rows(5, 2))}</div>`;
+  else if (['/statements', '/trial-balance'].includes(path)) body = `<div class="sk-grid n2">${times(2, box(line('mid') + rows(7, 2)))}</div>`;
+  else if (['/attendance', '/marks'].includes(path)) body = `<div class="sk-grid n3">${times(3, box(line('short') + line('field')))}</div>` + box(rows(8, 3));
+  else if (path === '/timetable') body = box(line('mid') + `<div class="sk-week">${times(30, line())}</div>`);
+  else if (path === '/calculator') body = box(line('field') + `<div class="sk-keys">${times(16, line())}</div>`, 'narrow');
+  else if (['/plans', '/family'].includes(path)) body = stats(3) + table;
+  else body = table;
+  return pageHead(title, '') + `<div class="sk-page" role="status" aria-live="polite"><span class="sr-only">${esc(message)}</span><div aria-hidden="true">${body}</div></div>`;
 }
 async function renderNow() {
   const path = currentPath();
