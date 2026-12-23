@@ -25,7 +25,7 @@ app.route('/api/school', school);
 app.route('/api/finance', finance);
 app.route('/api/academics', academics);
 app.notFound((c) => (c.req.path.startsWith('/api/') ? c.json({ error: 'Not found' }, 404) : c.env.ASSETS ? c.env.ASSETS.fetch(c.req.raw) : c.text('Not found', 404)));
-app.onError((e, c) => { console.error(e); return c.json({ error: 'Something went wrong' }, 500); });
+app.onError((e, c) => { console.error(e); const rule = /RULE: ([^:]+?)(?:: SQLITE\w*)?$/.exec(e.message || ''); if (rule) return c.json({ error: rule[1] }, 400); return c.json({ error: 'Something went wrong' }, 500); });
 
 export default {
   fetch: app.fetch,

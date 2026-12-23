@@ -723,3 +723,14 @@ test('one-week trial: blocks when over, a payment reopens on the monthly plan', 
   const plan = w.env.sqlite.prepare('SELECT p.code FROM subscriptions s JOIN subscription_plans p ON p.id=s.plan_id WHERE s.school_id=?').get(w.a.id);
   assert.equal(plan.code, 'monthly');
 });
+
+test('database rules: future attendance, backwards dates and one current term', async () => {
+  const w = await world(), A = await seedAcademics(w.a.dir), db = w.env.sqlite;
+  const bad = await w.a.dir.post('/api/school/academic/years', { name: '2030', startsOn: '2030-12-31', endsOn: '2030-01-01' });
+  assert.equal(bad.status, 400);
+  const year = db.prepare('SELECT academic_year_id y FROM academic_terms WHERE id=?').get(A.termId).y;
+  await w.a.dir.post('/api/school/academic/terms', { academicYearId: year, name: 'Term 2', startsOn: '2026-05-20', endsOn: '2026-08-20', isCurrent: true });
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM academic_terms WHERE school_id=? AND is_current=1').get(w.a.id).n, 1);
+  const student = (await admit(w.a.dir, 'Ann', A.classId)).json.id;
+  assert.throws(() => db.prepare("INSERT INTO attendance (school_id,student_id,class_id,day,status) VALUES (?,?,?,'2999-01-01','present')").run(w.a.id, student, A.classId), /future date/);
+});
