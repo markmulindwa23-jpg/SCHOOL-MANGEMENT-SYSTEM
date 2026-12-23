@@ -1,3 +1,4 @@
+import { TRIAL_ENDED, trialEnded } from '../lib/trial.js';
 import { Hono } from 'hono';
 import { hashPassword, verifyPassword, randomToken, sha256Hex, passwordIsStrong } from '../lib/crypto.js';
 import { audit, rateLimit, nowIso } from '../lib/db.js';
@@ -51,6 +52,7 @@ auth.post('/login', async (c) => {
     return c.json(BAD, 401);
   }
   if (u.status !== 'active') return c.json(BAD, 401);
+  if (['trial', 'active', 'suspended'].includes(u.school_status) && await trialEnded(c.env.DB, u.school_id)) return c.json({ error: TRIAL_ENDED, code: 'trial_ended' }, 403);
   if (!['trial', 'active'].includes(u.school_status)) {
     return c.json({ error: u.school_status === 'pending' ? 'Your school application is awaiting approval' : 'This school account is not active. Contact support.' }, 403);
   }

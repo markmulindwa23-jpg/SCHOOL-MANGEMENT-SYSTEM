@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { app } from '../src/index.js';
+import worker, { app } from '../src/index.js';
 import { createD1 } from './d1shim.mjs';
 import { hashPassword } from '../src/lib/crypto.js';
 
@@ -705,4 +705,21 @@ test('teachers are limited to assigned classes; timetable stays inside the schoo
   assert.equal((await d.post('/api/academics/timetable', slot)).status, 201);
   assert.equal((await d.post('/api/academics/timetable', slot)).status, 409);
   assert.equal((await w.b.dir.get(`/api/academics/timetable?classId=${s.classId}`)).json.slots.length, 0);
+});
+
+test('one-week trial: blocks when over, a payment reopens on the monthly plan', async () => {
+  const w = await world();
+  const left = w.env.sqlite.prepare("SELECT CAST(julianday(expires_on)-julianday(starts_on) AS INTEGER) d FROM subscriptions WHERE school_id=?").get(w.a.id);
+  assert.equal(left.d, 7);
+  w.env.sqlite.prepare("UPDATE subscriptions SET expires_on=date('now','-1 day') WHERE school_id=?").run(w.a.id);
+  const open = await w.a.dir.get('/api/auth/me');
+  assert.equal(open.status, 403); assert.equal(open.json.code, 'trial_ended');
+  assert.equal((await client(w.env).login(w.a.code, 'dira')).json.code, 'trial_ended');
+  assert.equal((await client(w.env).login(w.a.code, 'dira', 'wrong-password-1')).json.error, 'Invalid credentials');
+  await worker.scheduled(null, w.env);
+  assert.equal((await client(w.env).login(w.a.code, 'dira')).json.code, 'trial_ended');
+  assert.equal((await w.owner.post(`/api/platform/schools/${w.a.id}/payments`, { amountMinor: 100000, method: 'mtn_momo' })).status, 201);
+  assert.equal((await client(w.env).login(w.a.code, 'dira')).status, 200);
+  const plan = w.env.sqlite.prepare('SELECT p.code FROM subscriptions s JOIN subscription_plans p ON p.id=s.plan_id WHERE s.school_id=?').get(w.a.id);
+  assert.equal(plan.code, 'monthly');
 });

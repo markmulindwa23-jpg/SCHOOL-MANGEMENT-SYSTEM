@@ -140,6 +140,16 @@ function setApiBusy(delta) {
   const app = $('#app');
   if (app) app.setAttribute('aria-busy', pendingApiRequests > 0 ? 'true' : 'false');
 }
+function showTrialEnded(message) {
+  if (document.getElementById('trial-ended')) return;
+  const d = document.createElement('dialog');
+  d.id = 'trial-ended';
+  d.innerHTML = '<h2>Free trial ended</h2><p></p><button class="btn" type="button">Close</button>';
+  d.querySelector('p').textContent = message;
+  d.querySelector('button').onclick = () => d.remove();
+  document.body.append(d);
+  if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+}
 async function api(method, path, body) {
   if (['/auth/login', '/public/register-school'].includes(path) && window.turnstile) body = { ...body, turnstileToken: window.turnstile.getResponse() };
   // Reuse very recent GET results for instant repeat navigation. Any successful
@@ -162,6 +172,7 @@ async function api(method, path, body) {
       throw new Error(method==='GET'?'Offline: this information has not been saved on this device yet.':'You are offline. This change has NOT been submitted. Reconnect and try again.');
     }
     let data=null;try{data=await res.json();}catch(e){}
+    if(res.status===403&&data?.code==='trial_ended')showTrialEnded(data.error);
     if(res.status===401&&state.me&&!path.includes('/login')){state.me=null;state.csrf=null;location.hash='#/login';}
     if(!res.ok)throw Object.assign(new Error((data&&data.error)||'Request failed'),{status:res.status});
     if(cacheableGet) saveOfflineResponse(path,data).catch(()=>{});

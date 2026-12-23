@@ -58,7 +58,7 @@ test('UI: owner approves a school, director sets up and runs the bursar workflow
   await b.until(() => b.text().includes('No schools match'), 'list refreshed');
   assert.equal(env.sqlite.prepare('SELECT status FROM schools WHERE school_code=?').get(code).status, 'trial');
   await b.go('#/plans'); await b.until(() => b.$('[data-price]'), 'plans');
-  assert.ok(b.text().includes('Free Trial'));
+  assert.ok(b.text().includes('1-week free trial'));
 
   // Director signs in (wrong password first)
   b = await browser(env, '#/login');

@@ -111,6 +111,8 @@ platform.post('/schools/:id/payments', async (c) => {
   const r = await c.env.DB.prepare('INSERT INTO subscription_payments (school_id,subscription_id,amount_minor,method,reference,status,verified_by,verified_at) VALUES (?,?,?,?,?,?,?,datetime(\'now\'))')
     .bind(id, sub?.id ?? null, b.amountMinor, b.method || 'other', b.reference ?? null, 'verified', c.get('auth').id).run();
   if (sub) {
+    // A paying trial school moves to the monthly plan, which also lifts the trial limits.
+    const monthly = sub.billing_period === 'trial' ? await c.env.DB.prepare("SELECT id FROM subscription_plans WHERE code='monthly' AND is_active=1").first() : null;
     const base = sub.expires_on > isoDate(new Date()) ? new Date(sub.expires_on) : new Date();
     const next = isoDate(new Date(base.getTime() + (periodDays[sub.billing_period] || 30) * 86400000));
     // Reopen only if the school was closed by expiry, never if the platform owner suspended it by hand.
@@ -118,7 +120,7 @@ platform.post('/schools/:id/payments', async (c) => {
     const reopen = sub.status === 'expired' && !['school.suspend', 'school.deactivate'].includes(last?.action) && next >= isoDate(new Date());
     await c.env.DB.batch([
       ...(reopen ? [c.env.DB.prepare("UPDATE schools SET status='active' WHERE id=? AND status='suspended'").bind(id)] : []),
-      c.env.DB.prepare("UPDATE subscriptions SET status='active', expires_on=? WHERE id=?").bind(next, sub.id),
+      c.env.DB.prepare("UPDATE subscriptions SET status='active', expires_on=?, plan_id=? WHERE id=?").bind(next, monthly?.id ?? sub.plan_id, sub.id),
       c.env.DB.prepare("UPDATE schools SET status='active' WHERE id=? AND status IN ('trial','active')").bind(id),
     ]);
   }

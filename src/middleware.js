@@ -1,5 +1,6 @@
 import { sha256Hex } from './lib/crypto.js';
 import { nowIso } from './lib/db.js';
+import { TRIAL_ENDED, trialEnded } from './lib/trial.js';
 
 export function getCookie(c, name) {
   const m = (c.req.header('cookie') || '').split(/;\s*/).find((p) => p.startsWith(name + '='));
@@ -40,6 +41,7 @@ export const authenticate = async (c, next) => {
        FROM users u JOIN roles r ON r.id=u.role_id JOIN schools s ON s.id=u.school_id
        WHERE u.id=? AND u.school_id=?`).bind(row.subject_id, row.school_id).first();
     if (!u || u.status !== 'active') return c.json({ error: 'Account disabled' }, 403);
+    if (['trial', 'active', 'suspended'].includes(u.school_status) && await trialEnded(c.env.DB, u.school_id)) return c.json({ error: TRIAL_ENDED, code: 'trial_ended' }, 403);
     if (!['trial', 'active'].includes(u.school_status)) return c.json({ error: 'School account is not active' }, 403);
     const perms = await effectivePermissions(c.env.DB, u.id, u.school_id);
     c.set('auth', { type: 'school', id: u.id, schoolId: u.school_id, branchId: u.branch_id, role: u.role, name: u.full_name, perms, session: row });
