@@ -1,0 +1,29 @@
+:root body:has(.reference-shell){background:#f6f6f6 !important;color:#111 !important}
+:root body .reference-shell .reference-topbar{background:#fff !important;color:#111 !important;border:0 !important;border-radius:32px !important;margin:0 !important;padding:8px 8px 8px 24px !important;min-height:63px !important;box-shadow:none !important;}
+:root body .reference-shell .reference-side{background:#fff !important;color:#111 !important;border:0 !important;border-radius:32px !important;box-shadow:none !important;padding:24px !important;}
+:root body .reference-shell .reference-side a{color:#111 !important;border-radius:999px !important;min-height:47px !important;background:transparent !important;}
+:root body .reference-shell .reference-side a[aria-current],:root body .reference-shell .reference-side a.active,:root body .reference-shell .reference-side a.on{background:#f4f4f4 !important;}
+:root body .reference-shell .reference-menu-caption,:root body .reference-shell .reference-side small,:root body .reference-shell .muted,:root body .reference-shell small{color:#999 !important;}
+:root body .reference-shell .reference-search,:root body .reference-shell .top-action,:root body .reference-shell .top-user{background:#f6f6f6 !important;color:#111 !important;border:0 !important;border-radius:999px !important;}
+:root body .reference-shell .kpis{display:grid !important;grid-template-columns:repeat(4,minmax(0,1fr)) !important;gap:8px !important;margin:0 0 8px !important;}
+:root body .reference-shell .kpi,:root body .reference-shell .panel,:root body .reference-shell .graph-card{background:#fff !important;color:#111 !important;border:0 !important;border-radius:32px !important;box-shadow:none !important;padding:24px !important;margin:0 !important;}
+:root body .reference-shell .kpi span{display:flex !important;align-items:center !important;gap:12px !important;font-size:16px !important;color:#111 !important;}
+:root body .reference-shell .kpi span i{display:grid !important;place-items:center !important;width:44px !important;height:44px !important;border-radius:50% !important;background:#f6f6f6 !important;}
+:root body .reference-shell .kpi span svg{width:22px !important;height:22px !important;}
+:root body .reference-shell .kpi b{display:block !important;margin:20px 0 !important;font-size:clamp(24px,2.6vw,40px) !important;font-weight:500 !important;color:#111 !important;}
+:root body .reference-shell .kpi small strong{color:#111 !important;}
+:root body .reference-shell .kpi em{font-style:normal !important;border-radius:999px !important;padding:3px 9px !important;margin-left:6px !important;}
+:root body .reference-shell .kpi em.up{background:#e7f7e9 !important;color:#168a3a !important;}
+:root body .reference-shell .kpi em.down{background:#fde8e8 !important;color:#c62828 !important;}
+:root body .reference-shell .dash-main{display:grid !important;grid-template-columns:minmax(0,4fr) minmax(0,7fr) !important;gap:8px !important;margin:0 0 8px !important;}
+:root body .reference-shell .gauge,:root body .reference-shell .pillchart{width:100% !important;height:auto !important;display:block !important;}
+:root body .reference-shell .gauge text{fill:#111 !important;}
+:root body .reference-shell .dashboard-analytics,:root body .reference-shell .dashboard-grid{margin:0 0 8px !important;grid-template-columns:1fr !important;}
+:root body .reference-shell .btn{border-radius:999px !important;min-height:46px !important;box-shadow:none !important;}
+:root body .reference-shell .btn:not(.alt){background:linear-gradient(#b5ee8c,#98e068) !important;color:#111 !important;border:0 !important;}
+:root body .reference-shell .btn.alt,:root body .reference-shell .seg-b,:root body .reference-shell select{background:#fff !important;color:#111 !important;border:1px solid #eee !important;border-radius:999px !important;}
+:root body .reference-shell .seg-b.on{background:#f4f4f4 !important;}
+:root body .reference-shell thead th{background:#f6f6f6 !important;color:#999 !important;border:0 !important;}
+:root body .reference-shell td{color:#111 !important;border-color:#eee !important;}
+@media(max-width:1000px){:root body .reference-shell .kpis{grid-template-columns:repeat(2,minmax(0,1fr)) !important}:root body .reference-shell .dash-main{grid-template-columns:1fr !important}}
+@media(max-width:520px){:root body .reference-shell .kpis{grid-template-columns:1fr !important}}

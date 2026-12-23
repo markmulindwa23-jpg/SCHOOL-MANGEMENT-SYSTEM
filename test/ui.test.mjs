@@ -429,7 +429,7 @@ test('UI: bursar records an expense, Director approves it, statements and dashbo
   await d.go('#/'); await d.until(() => d.$('svg.inex'), 'dashboard chart');
   assert.ok(!d.text().includes('is not defined'), 'the dashboard must load without a script error'); assert.ok(d.$('#graph-year'));
   assert.ok(d.$$('svg.inex .di title').some((x) => /expenses \D*[1-9]/.test(x.textContent)));   // the approved expense shows on the chart
-  assert.equal(d.$$('.kpi').length, 5);
+  assert.equal(d.$$('.kpi').length, 4);
 });
 
 test('UI: privacy policy and terms open without signing in and are linked from sign-in and registration', async () => {

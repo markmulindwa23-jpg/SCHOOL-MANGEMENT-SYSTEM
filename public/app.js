@@ -954,30 +954,31 @@ function dashHead(termText) {
 const monLabel = (m) => new Date(m + '-01T00:00:00Z').toLocaleString('en', { month: 'short', timeZone: 'UTC' });
 const shortMoney = (v) => v >= 1e6 ? (v / 1e6).toFixed(v % 1e6 ? 1 : 0) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(0) + 'K' : String(v);
 function inexSvg(ms) {
-  const W = 640, H = 230, L = 46, R = 14, T = 14, B = 30, max = Math.max(1, ...ms.flatMap((m) => [m.incomeMinor, m.expenseMinor])), p = 10 ** Math.floor(Math.log10(max));
-  const top = [1, 1.5, 2, 3, 4, 5, 6, 8, 10].map((m) => m * p).find((v) => v >= max), n = ms.length;
-  const x = (k) => L + (n > 1 ? k * (W - L - R) / (n - 1) : (W - L - R) / 2), y = (v) => T + (H - T - B) * (1 - v / top);
-  const path = (key) => ms.map((m, k) => (k ? 'L' : 'M') + x(k).toFixed(1) + ' ' + y(m[key]).toFixed(1)).join(' ');
-  const grid = [0, 1, 2, 3].map((k) => { const v = top * k / 3; return `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="gl"/><text x="${L - 8}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${shortMoney(Math.round(v))}</text>`; }).join('');
-  const lab = ms.map((m, k) => `<text x="${x(k).toFixed(1)}" y="${H - 8}" text-anchor="middle">${monLabel(m.month)}</text>`).join('');
-  const dots = ms.map((m, k) => `<circle cx="${x(k).toFixed(1)}" cy="${y(m.incomeMinor).toFixed(1)}" r="3.5" class="di"><title>${esc(monLabel(m.month))}: income ${esc(money(m.incomeMinor))}, expenses ${esc(money(m.expenseMinor))}</title></circle>`).join('');
-  return `<svg class="inex" viewBox="0 0 ${W} ${H}" role="img" aria-label="Income and expenditure by month">${grid}<path d="${path('incomeMinor')} L${x(n - 1).toFixed(1)} ${y(0)} L${x(0).toFixed(1)} ${y(0)}Z" class="ai"/><path d="${path('incomeMinor')}" class="li"/><path d="${path('expenseMinor')}" class="le"/>${dots}${lab}</svg>`;
+  const max = Math.max(1, ...ms.flatMap((m) => [m.incomeMinor, m.expenseMinor])), W = 640, step = (W - 60) / Math.max(1, ms.length), bw = Math.min(45, step * 0.6);
+  const pill = (x, v, fill) => v > 0 ? `<rect x="${x}" y="${200 - Math.max(bw, v / max * 180)}" width="${bw}" height="${Math.max(bw, v / max * 180)}" rx="${bw / 2}" fill="${fill}"/>` : '';
+  const grid = [0, 1, 2, 3, 4].map((g) => `<line x1="56" x2="${W}" y1="${200 - g * 45}" y2="${200 - g * 45}" stroke="#eee" stroke-dasharray="6 6"/><text x="0" y="${205 - g * 45}" font-size="13" fill="#999">${new Intl.NumberFormat('en', { notation: 'compact' }).format(max * g / 4 / (state.school?.currency === 'UGX' ? 1 : 100))}</text>`).join('');
+  const bars = ms.map((m, i) => { const x = 60 + i * step + (step - bw) / 2; return `<g class="di"><title>${esc(m.month + ': income ' + money(m.incomeMinor) + ', expenses ' + money(m.expenseMinor))}</title>${pill(x, m.expenseMinor, 'url(#hatch)')}${pill(x, m.incomeMinor, i === ms.length - 1 ? '#1e4a40' : '#98e068')}<text x="${x + bw / 2}" y="228" text-anchor="middle" font-size="13" fill="#999">${esc(m.month.slice(5) + '/' + m.month.slice(2, 4))}</text></g>`; }).join('');
+  return `<svg class="pillchart inex" viewBox="0 0 ${W} 235" role="img" aria-label="Income and expenses by month"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2" height="6" fill="#ccc"/></pattern></defs>${grid}${bars}</svg>`;
 }
 function inexPanel(ms) {
-  return `<section class="panel inex-panel"><div class="section-head"><div><h2>Income and expenditure</h2><p class="muted">Money received against money paid out, by month.</p></div><div class="seg" role="group" aria-label="Chart range"><button type="button" class="seg-b on" data-range="6" aria-pressed="true">6 months</button><button type="button" class="seg-b" data-range="12" aria-pressed="false">12 months</button></div></div><div id="inex-chart">${inexSvg(ms.slice(-6))}</div><p class="legend"><span class="ln inc"></span>Income received <span class="ln exp"></span>Expenses paid</p></section>`;
+  return `<section class="panel inex-panel"><div class="section-head"><h2>Income and expenses</h2><div class="seg" role="group" aria-label="Chart range"><button type="button" class="seg-b on" data-range="6" aria-pressed="true">6 months</button><button type="button" class="seg-b" data-range="12" aria-pressed="false">12 months</button></div></div><div id="inex-chart">${inexSvg(ms.slice(-6))}</div><p class="muted">Solid: income. Striped: expenses.</p></section>`;
 }
 function donutPanel(s) {
-  const billed = s.totalBilledMinor || 0, got = Math.min(s.totalCollectedMinor || 0, billed), rate = billed ? Math.round(got / billed * 100) : 0, C = 2 * Math.PI * 60;
-  if (!billed) return '';
-  return `<section class="panel donut-panel"><h2>Fee collection</h2><p class="muted">Share of billed fees collected</p><div class="donut-row"><svg viewBox="0 0 160 160" class="donut" role="img" aria-label="${rate}% of billed fees collected"><circle cx="80" cy="80" r="60" class="dt"/><circle cx="80" cy="80" r="60" class="dc" stroke-dasharray="${(C * rate / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 80 80)"/><text x="80" y="82" text-anchor="middle" class="dn">${rate}%</text><text x="80" y="102" text-anchor="middle" class="ds">collected</text></svg><ul class="dleg"><li><i class="sq inc"></i>Collected <b>${esc(money(got))}</b> <small>${rate}%</small></li><li><i class="sq exp"></i>Outstanding <b>${esc(money(billed - got))}</b> <small>${100 - rate}%</small></li></ul></div></section>`;
+  const billed = s.totalBilledMinor || 0, rate = billed ? Math.round(Math.min(s.totalCollectedMinor || 0, billed) / billed * 100) : 0, n = 23, on = Math.round(rate / 100 * n);
+  const ticks = Array.from({ length: n }, (_, i) => `<rect x="4" y="175" width="62" height="13" rx="4" fill="${i >= on ? '#e3e3e3' : i < 7 ? '#1e4a40' : '#98e068'}" transform="rotate(${(i * 180 / (n - 1)).toFixed(2)} 180 181.5)"/>`).join('');
+  return `<section class="panel donut-panel"><h2>Fee collection</h2><svg class="gauge" viewBox="0 0 360 200" role="img" aria-label="${rate}% of billed fees collected">${ticks}<text x="180" y="160" text-anchor="middle" font-size="48">${rate}%</text><text x="180" y="190" text-anchor="middle" font-size="16" fill="#999">Fees collected</text></svg><p class="muted">${billed ? (100 - rate) + '% of billed fees still to collect' : 'No fees charged yet'}</p></section>`;
 }
 function kpiHtml(s, ms) {
-  const billed = s.totalBilledMinor || 0, got = s.totalCollectedMinor || 0, k = ms && ms.length ? ms.length - 1 : -1;
-  const cur = k >= 0 ? ms[k].incomeMinor : 0, prev = k > 0 ? ms[k - 1].incomeMinor : 0, spent = k >= 0 ? ms[k].expenseMinor : 0;
-  const pct = prev > 0 ? Math.round((cur - prev) / prev * 100) : null;
-  const delta = pct === null ? 'No income last month' : `<b class="${pct < 0 ? 'bad' : 'good'}">${pct}%</b> vs last month`;
-  const card = (l, v, sub, cls = '', extra = '') => `<div class="kpi"><span>${l}</span><b class="${cls}">${v}</b><small>${sub}</small>${extra}</div>`;
-  return `<div class="kpis">${card('Total fees billed', esc(money(billed)), 'Charged to all students')}${card('Fees collected', esc(money(got)), delta, 'good', ms && ms.some((m) => m.incomeMinor) ? sparkSvg(ms.map((m) => m.incomeMinor)) : '')}${card('Outstanding fees', esc(money(s.outstandingMinor)), `${s.studentsOwing} accounts owing`, 'owe')}${card('School expenses', esc(money(spent)), spent ? 'Paid out this month' : 'No activity this month')}${card('Collection rate', billed ? (got / billed * 100).toFixed(1) + '%' : '0%', 'of billed fees collected')}</div>`;
+  const k = ms && ms.length ? ms.length - 1 : -1;
+  const card = (ic, title, value, key) => {
+    let foot = key ? '' : `${s.studentsOwing} accounts owing`;
+    if (key && k > 0) {
+      const now = ms[k][key], was = ms[k - 1][key], pct = was > 0 ? Math.round((now - was) / was * 100) : null;
+      foot = `Last month: <strong>${esc(money(was))}</strong>` + (pct === null ? '' : ` <em class="${pct < 0 ? 'down' : 'up'}">${pct < 0 ? '↓' : '↑'} ${Math.abs(pct)}%</em>`);
+    }
+    return `<div class="kpi"><span><i>${icon(ic)}</i>${title}</span><b>${value}</b><small>${foot}</small></div>`;
+  };
+  return `<div class="kpis">${card('tag', 'Total fees billed', esc(money(s.totalBilledMinor || 0)), '') .replace(s.studentsOwing + ' accounts owing', 'Charged to all students')}${card('pulse', 'Fees collected', esc(money(s.totalCollectedMinor || 0)), 'incomeMinor')}${card('school', 'Outstanding fees', esc(money(s.outstandingMinor || 0)), '')}${card('tag', 'Expenses this month', esc(money(k >= 0 ? ms[k].expenseMinor : 0)), 'expenseMinor')}</div>`;
 }
 
 async function dashboard() {
