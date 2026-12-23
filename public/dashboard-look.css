@@ -27,3 +27,39 @@
 :root body .reference-shell td{color:#111 !important;border-color:#eee !important;}
 @media(max-width:1000px){:root body .reference-shell .kpis{grid-template-columns:repeat(2,minmax(0,1fr)) !important}:root body .reference-shell .dash-main{grid-template-columns:1fr !important}}
 @media(max-width:520px){:root body .reference-shell .kpis{grid-template-columns:1fr !important}}
+/* Compact scale and separate cards */
+@media(min-width:1001px){
+:root body .reference-shell{zoom:1 !important;font-size:14px !important;grid-template-columns:232px minmax(0,1fr) !important;column-gap:12px !important;padding:12px !important}
+:root body .reference-shell .reference-side{width:232px !important;padding:14px !important;border-radius:20px !important}
+}
+:root body .reference-shell main#main{background:transparent !important;border:0 !important;box-shadow:none !important;padding:4px 0 !important;margin:0 !important;font-size:14px !important}
+:root body .reference-shell :is(.reference-side,main#main,.kpi,.panel)::before,:root body .reference-shell :is(.reference-side,main#main,.kpi,.panel)::after{content:none !important}
+:root body .reference-shell .reference-side{background-image:none !important}
+:root body .reference-shell .reference-topbar{min-height:54px !important;border-radius:20px !important;padding:6px 8px 6px 16px !important}
+:root body .reference-shell .reference-side a{min-height:36px !important;height:36px !important;margin:2px 0 !important;font-size:14px !important;border:0 !important;box-shadow:none !important}
+:root body .reference-shell .reference-side :is(.nav-group,.reference-menu-caption,button:not(a)){font-size:12px !important;letter-spacing:0 !important;text-transform:none !important;min-height:28px !important;color:#999 !important}
+:root body .reference-shell h1{font-size:22px !important;margin:0 !important}
+:root body .reference-shell h2{font-size:15px !important;font-weight:500 !important;margin:0 0 8px !important}
+:root body .reference-shell .btn{min-height:36px !important;padding:6px 14px !important;font-size:13px !important}
+:root body .reference-shell .notice{font-size:13px !important;padding:10px 14px !important;margin:0 0 8px !important;border:0 !important;border-radius:14px !important;background:#fff !important}
+:root body .reference-shell .kpis{gap:10px !important;margin-bottom:10px !important;background:transparent !important;border:0 !important;padding:0 !important;box-shadow:none !important}
+:root body .reference-shell .kpi{background:#fff !important;border-radius:20px !important;padding:16px !important;min-height:0 !important;height:auto !important}
+:root body .reference-shell .kpi span{font-size:13px !important;gap:8px !important;text-transform:none !important;letter-spacing:0 !important}
+:root body .reference-shell .kpi span i{width:32px !important;height:32px !important;flex:none !important}
+:root body .reference-shell .kpi span svg{width:16px !important;height:16px !important}
+:root body .reference-shell .kpi b{font-size:clamp(18px,1.9vw,26px) !important;margin:12px 0 8px !important}
+:root body .reference-shell .kpi small{font-size:12px !important}
+:root body .reference-shell .panel{border-radius:20px !important;padding:16px !important}
+:root body .reference-shell .dash-main{grid-template-columns:minmax(0,4fr) minmax(0,7fr) !important;gap:10px !important}
+:root body .reference-shell .dash-main .inex-panel{order:2 !important}
+:root body .reference-shell .dash-main .donut-panel{order:1 !important;text-align:center !important}
+:root body .reference-shell .gauge{max-width:300px !important;margin:0 auto !important}
+@media(max-width:1000px){:root body .reference-shell .dash-main{grid-template-columns:1fr !important}}
+@media(min-width:1001px){:root body .reference-shell main#main{padding:4px 4px 0 18px !important}}
+:root body .reference-shell .dash-head :is(.eyebrow,.date){display:none !important}
+:root body .reference-shell main#main .dash-head h1{font-size:22px !important;line-height:1.3 !important}
+:root body .reference-shell .dash-head{float:left;margin:0 0 12px !important;padding:0 !important;background:transparent !important;border:0 !important;min-height:0 !important}
+:root body .reference-shell .dash-head p{margin:2px 0 0 !important}
+:root body .reference-shell .dash-actions{float:right;margin:4px 0 12px !important;gap:8px !important}
+:root body .reference-shell .dash-actions~*{clear:both}
+:root body .reference-shell .donut-panel h2{text-align:left !important}

@@ -954,7 +954,7 @@ function dashHead(termText) {
 const monLabel = (m) => new Date(m + '-01T00:00:00Z').toLocaleString('en', { month: 'short', timeZone: 'UTC' });
 const shortMoney = (v) => v >= 1e6 ? (v / 1e6).toFixed(v % 1e6 ? 1 : 0) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(0) + 'K' : String(v);
 function inexSvg(ms) {
-  const max = Math.max(1, ...ms.flatMap((m) => [m.incomeMinor, m.expenseMinor])), W = 640, step = (W - 60) / Math.max(1, ms.length), bw = Math.min(45, step * 0.6);
+  const max = Math.max(state.school?.currency === "UGX" ? 1000 : 100000, ...ms.flatMap((m) => [m.incomeMinor, m.expenseMinor])), W = 640, step = (W - 60) / Math.max(1, ms.length), bw = Math.min(45, step * 0.6);
   const pill = (x, v, fill) => v > 0 ? `<rect x="${x}" y="${200 - Math.max(bw, v / max * 180)}" width="${bw}" height="${Math.max(bw, v / max * 180)}" rx="${bw / 2}" fill="${fill}"/>` : '';
   const grid = [0, 1, 2, 3, 4].map((g) => `<line x1="56" x2="${W}" y1="${200 - g * 45}" y2="${200 - g * 45}" stroke="#eee" stroke-dasharray="6 6"/><text x="0" y="${205 - g * 45}" font-size="13" fill="#999">${new Intl.NumberFormat('en', { notation: 'compact' }).format(max * g / 4 / (state.school?.currency === 'UGX' ? 1 : 100))}</text>`).join('');
   const bars = ms.map((m, i) => { const x = 60 + i * step + (step - bw) / 2; return `<g class="di"><title>${esc(m.month + ': income ' + money(m.incomeMinor) + ', expenses ' + money(m.expenseMinor))}</title>${pill(x, m.expenseMinor, 'url(#hatch)')}${pill(x, m.incomeMinor, i === ms.length - 1 ? '#1e4a40' : '#98e068')}<text x="${x + bw / 2}" y="228" text-anchor="middle" font-size="13" fill="#999">${esc(m.month.slice(5) + '/' + m.month.slice(2, 4))}</text></g>`; }).join('');
